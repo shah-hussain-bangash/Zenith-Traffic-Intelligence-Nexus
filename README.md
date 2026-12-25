@@ -268,3 +268,5 @@ ZTIN is a design proposal, not a verified production system. The comparison desc
 - 2026-12-25 - ZTIN 0.5 visual identity: original self-hosted skyline and analytics workspace images, responsive marketing, account and portal styling, and binary asset validation.
 
 - 2026-12-25 - Published the v0.6 capability review and local enterprise operations release: portfolio import, audience report charts/CSV, campaign wizard, usage, support log, scoped API keys and UX improvements. Seven core tests passed; external service integrations and production acceptance remain pending.
+
+- 2026-12-25 - ZTIN v0.7: original light editorial brand refresh, read-only on-demand provider adapters for four sources, optional SMTP verification and authenticator MFA. Nine local core tests passed (including mocked provider calls); no live-provider or email acceptance proof; production gaps remain.

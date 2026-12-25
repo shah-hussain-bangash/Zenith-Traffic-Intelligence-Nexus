@@ -76,3 +76,22 @@ The default suite exercises core route/business workflow functions without a soc
 - Public solution cards, budget calculator and consistent original imagery.
 - No production email verification, MFA, OAuth, automatic report sync, live payments, multi-user agency tenant sharing, automated acquisition, or independent real-world verification. Support tickets are local records only.
 - All new controls are local MVP workflows; live browser acceptance and three opt-in HTTP integration tests remain pending. Seven core tests passed.
+
+## Version 0.7 — New visual identity, provider connections and identity security
+
+- Original ivory/plum/terracotta public website and portal, light theme by default (dark remains selectable), original local visual assets, updated authenticated screens.
+- On-demand read-only provider adapters: GA4 sessions (numeric property and exact hostname filter); final Search Console clicks/impressions (matching property); Ahrefs monthly estimate snapshot; Similarweb worldwide monthly estimates. Use an authorized short-lived access token or provider API key for each request. GA4 and Search Console property references are saved in Portfolio. The key is removed from the form after use and not persisted. Provider quotas or costs may apply. No automatic OAuth refresh or recurring synchronization.
+- Optional authenticator MFA: generate manual setup key, add to an authenticator app, confirm a six-digit TOTP code, sign in again. Login rejects reused codes. Recovery resets MFA. The setup secret is stored in local SQLite, so production encryption and independent review remain necessary.
+- Optional email verification via SMTP over implicit TLS. Set environment variables ZTIN_SMTP_HOST, ZTIN_SMTP_PORT (default 465), ZTIN_SMTP_FROM, and if necessary ZTIN_SMTP_USER and ZTIN_SMTP_PASSWORD before starting the server. Do not commit secrets. If not configured, the email-send control is disabled. Verification is optional; existing accounts are preserved.
+- Provider requests have fixed HTTPS endpoints, no redirects, and do not trigger any external traffic creation. The reporting API remains distinct from real acquisition outcomes. Live provider and SMTP access are not verified without your credentials. Mocked adapter and security tests passed.
+- Live checkout, multi-user organizations/agency permissions, externally executed AI acquisition workflows and public production deployment are still pending. Local preview only.
+
+Official provider documentation:
+- https://developers.google.com/analytics/devguides/reporting/data/v1/rest/v1beta/properties/runReport
+- https://developers.google.com/webmaster-tools/v1/searchanalytics/query
+- https://docs.ahrefs.com/en/api/reference/site-explorer/get-metrics
+- https://developers.similarweb.com/reference/visits
+
+### Optional local container run
+
+Stop the existing server on port 8001, then run docker compose up --build from ztin-mvp. The compose file binds the service to localhost and uses its own named data volume. This is a separate database; it does not migrate your existing Windows data. Container build was not run in this session. Do not expose publicly.

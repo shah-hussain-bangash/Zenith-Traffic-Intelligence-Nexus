@@ -10,6 +10,11 @@ from starlette.requests import Request
 from ztin.app import create_app, SiteInput, MetricInput, Decision, Registration, Credentials, Recovery, CampaignInput, CampaignStatus, AccountStatus
 from ztin.enterprise import BulkSites, SiteProfile, AudienceImport, TicketInput, KeyInput
 from datetime import date
+import time
+import httpx
+from unittest.mock import patch
+from ztin.providers import PullInput, request_report
+from ztin.security import SecurityPassword, ConfirmMFA, Code, totp
 
 
 class CoreTest(unittest.TestCase):
@@ -153,6 +158,46 @@ class CoreTest(unittest.TestCase):
         self.call("close_ticket",t["id"],1)
         self.assertEqual(self.call("usage",1)["tickets"],0)
         self.assertFalse(self.call("usage",1)["billing_enabled"])
+
+    def test_read_only_provider_adapters(self):
+        fixture={"GA4":{"rows":[{"metricValues":[{"value":"120"}]}]},
+                 "Search Console":{"rows":[{"clicks":30,"impressions":700}]},
+                 "Ahrefs":{"metrics":{"org_traffic":55}},
+                 "Similarweb":{"meta":{"status":"Success"},"visits":[{"date":"2026-11-01","visits":400.5}]}}
+        for name,expected in [("GA4",120),("Search Console",30),("Ahrefs",55),("Similarweb",400.5)]:
+            seen=[]
+            def fixture_handler(request):
+                seen.append(request)
+                return httpx.Response(200,json=fixture[name])
+            start="2026-11-30" if name=="Ahrefs" else "2026-11-01"
+            item=PullInput(site_id=1,provider=name,start=start,end="2026-11-30",credential="test-token-not-real",authorized=True)
+            with httpx.Client(transport=httpx.MockTransport(fixture_handler)) as client:
+                rows=request_report(client,item,"https://example.org",{"ga4_property":"123","search_property":"sc-domain:example.org"})
+            self.assertEqual(rows[0][2],expected)
+            self.assertNotIn("test-token-not-real",str(rows))
+            self.assertEqual(len(seen),1)
+            self.assertEqual(rows[0][1],"estimate" if name in {"Ahrefs","Similarweb"} else "observed")
+        with httpx.Client(transport=httpx.MockTransport(lambda r:httpx.Response(401))) as client:
+            with self.assertRaises(HTTPException) as exc:request_report(client,item,"https://example.org",{})
+            self.assertEqual(exc.exception.status_code,403)
+
+    def test_optional_security_flows(self):
+        self.assertFalse(self.call("security_status",1)["mfa_enabled"])
+        with patch("ztin.security.send_email") as mail:
+            self.call("email_send",1)
+            code=mail.call_args.args[1]
+        self.call("email_verify",Code(code=code),1)
+        self.assertTrue(self.call("security_status",1)["email_verified"])
+        self.assertFalse(self.call("security_status",1)["mfa_enabled"])
+        pw="long-password-123"
+        key=self.call("mfa_setup",SecurityPassword(password=pw),1)["secret"]
+        step=int(time.time())//30
+        self.call("mfa_confirm",ConfirmMFA(password=pw,code=totp(key,step)),1)
+        self.assertTrue(self.call("security_status",1)["mfa_enabled"])
+        with self.assertRaises(HTTPException):self.call("login",Credentials(email="owner@example.org",password=pw))
+        otp=totp(key,step+1)
+        self.call("login",Credentials(email="owner@example.org",password=pw,otp=otp))
+        with self.assertRaises(HTTPException):self.call("login",Credentials(email="owner@example.org",password=pw,otp=otp))
 
 
 if __name__ == "__main__":

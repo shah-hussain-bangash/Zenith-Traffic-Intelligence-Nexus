@@ -12,6 +12,8 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit, urlencode
 from .enterprise import install as install_enterprise
+from .providers import install as install_providers
+from .security import install as install_security, login_mfa, recovery_reset
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -58,6 +60,7 @@ def token_hash(value):
 class Credentials(BaseModel):
     email: str = Field(min_length=5,max_length=254)
     password: str = Field(min_length=12,max_length=128)
+    otp: str = Field(default="",max_length=6)
 
     @field_validator("email")
     @classmethod
@@ -178,7 +181,7 @@ def create_app(db_path: Path | str | None = None):
             raise HTTPException(404, "Site not found")
         return row
 
-    app = FastAPI(title="Zenith Traffic Intelligence Nexus", version="0.6.0")
+    app = FastAPI(title="Zenith Traffic Intelligence Nexus", version="0.7.0")
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request:Request,exc:RequestValidationError):
@@ -231,10 +234,10 @@ def create_app(db_path: Path | str | None = None):
                 raise HTTPException(429,"Too many attempts; wait 15 minutes")
             account=c.execute("SELECT * FROM accounts WHERE email=?",(item.email,)).fetchone()
             valid=password_matches(item.password,account["password_hash"]) if account else password_matches(item.password,hash_password("invalid-account-password"))
-            if not account or not valid or account["disabled"]:
+            if not account or not valid or account["disabled"] or not login_mfa(c,account["id"],item.otp):
                 c.execute("INSERT INTO login_attempts VALUES(?,?)",(item.email,stamp))
                 c.commit()
-                raise HTTPException(401,"Invalid credentials")
+                raise HTTPException(401,"Invalid credentials or authenticator code")
             c.execute("DELETE FROM login_attempts WHERE email=?",(item.email,))
             log(c,account["id"],"account.login","Session started")
             return session_response(c,account["id"])
@@ -259,6 +262,7 @@ def create_app(db_path: Path | str | None = None):
             recovery=secrets.token_urlsafe(32)
             c.execute("UPDATE accounts SET password_hash=?,recovery_hash=? WHERE id=?",(hash_password(item.password),token_hash(recovery),account["id"]))
             c.execute("DELETE FROM sessions WHERE account_id=?",(account["id"],))
+            recovery_reset(c,account["id"])
             log(c,account["id"],"account.recovered","Sessions revoked; recovery code rotated")
             return session_response(c,account["id"],recovery_code=recovery)
 
@@ -461,7 +465,7 @@ def create_app(db_path: Path | str | None = None):
 
     @app.get("/api/integrations")
     async def integrations(user_id:int=Depends(require_user)):
-        return [{"name":name,"status":"not_connected","mode":"Manual import available","ownership_verified":False} for name in ["GA4","Search Console","Ahrefs","Similarweb"]]
+        return [{"name":name,"status":"on_demand","mode":"Authorized one-time read-only API pull or manual import","ownership_verified":False} for name in ["GA4","Search Console","Ahrefs","Similarweb"]]
 
     def admin_only(c,user_id):
         if c.execute("SELECT role FROM accounts WHERE id=?",(user_id,)).fetchone()[0]!="admin":
@@ -506,13 +510,15 @@ def create_app(db_path: Path | str | None = None):
 
     @app.get("/static/{filename}", include_in_schema=False)
     async def static_file(filename: str):
-        media = {"style.css": "text/css", "app.js": "application/javascript", "marketing.css":"text/css", "auth.js":"application/javascript", "portal.js":"application/javascript", "marketing.js":"application/javascript", "enterprise.js":"application/javascript", "enterprise.css":"text/css", "hero-city.jpg":"image/jpeg", "growth-studio.jpg":"image/jpeg"}
+        media = {"style.css": "text/css", "app.js": "application/javascript", "marketing.css":"text/css", "auth.js":"application/javascript", "portal.js":"application/javascript", "marketing.js":"application/javascript", "enterprise.js":"application/javascript", "enterprise.css":"text/css", "refresh.css":"text/css", "refresh.js":"application/javascript", "hero-city.jpg":"image/jpeg", "growth-studio.jpg":"image/jpeg"}
         if filename not in media:
             raise HTTPException(404, "File not found")
         if media[filename] == "image/jpeg":
             return Response((STATIC / filename).read_bytes(), media_type=media[filename], headers={"Cache-Control":"public, max-age=3600"})
         return Response((STATIC / filename).read_text(encoding="utf-8-sig"), media_type=media[filename])
     install_enterprise(app,db,site,log,require_user,now,SiteInput)
+    install_providers(app,db,site,log,require_user,now)
+    install_security(app,db,log,require_user,password_matches,now)
     return app
 
 

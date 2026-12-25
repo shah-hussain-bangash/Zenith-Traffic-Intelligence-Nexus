@@ -1,0 +1,10 @@
+services:
+  ztin:
+    build: .
+    ports:
+      - "127.0.0.1:8001:8000"
+    volumes:
+      - ztin-data:/var/lib/ztin
+    restart: unless-stopped
+volumes:
+  ztin-data:

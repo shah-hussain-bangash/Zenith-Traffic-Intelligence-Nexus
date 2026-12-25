@@ -48,7 +48,7 @@ q("keyForm").onsubmit=run(async e=>{e.preventDefault();const value=await req("/a
 async function loadTickets(){const rows=await req("/api/support");q("ticketList").replaceChildren(...rows.map(r=>{const a=n("article",undefined,"enterprise-row"),left=n("div");left.append(n("strong",r.subject),n("p",r.message),n("small",r.status+" · "+r.created));a.append(left);if(r.status==="open"){const b=n("button","Close","secondary");b.onclick=run(async()=>{await req("/api/support/"+r.id+"/close",{});await loadTickets();say("Ticket closed.")});a.append(b)}return a}));}
 q("ticketForm").onsubmit=run(async e=>{e.preventDefault();await req("/api/support",form(e.target));e.target.reset();await loadTickets();say("Support ticket saved locally.")});
 q("signoutAll").onclick=run(async()=>{if(confirm("Sign out all your sessions?")){await req("/api/account/signout-all",{});location.assign("/login")}});
-function applyTheme(v){document.body.classList.toggle("light-portal",v==="light")}try{applyTheme(localStorage.getItem("ztin-theme"))}catch{}
+function applyTheme(v){document.body.classList.toggle("light-portal",v==="light")}try{applyTheme(localStorage.getItem("ztin-theme")||"light")}catch{}
 q("themeToggle").onclick=()=>{const v=document.body.classList.contains("light-portal")?"dark":"light";applyTheme(v);try{localStorage.setItem("ztin-theme",v)}catch{}};
 document.addEventListener("ztin-sites-updated",run(async()=>{await Promise.all([loadPortfolio(),loadAudience()])}));
 window.addEventListener("hashchange",run(async()=>{const h=location.hash;if(h==="#commercial")await loadUsage();if(h==="#developer")await loadKeys();if(h==="#support")await loadTickets();if(h==="#portfolio")await loadPortfolio();if(h==="#intelligence")await loadAudience()}));
