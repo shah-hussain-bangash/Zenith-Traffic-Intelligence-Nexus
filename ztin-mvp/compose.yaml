@@ -1,6 +1,9 @@
 services:
   ztin:
     build: .
+    env_file:
+      - path: .env.local
+        required: false
     ports:
       - "127.0.0.1:8001:8000"
     volumes:

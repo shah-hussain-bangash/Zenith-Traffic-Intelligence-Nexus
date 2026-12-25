@@ -95,3 +95,12 @@ Official provider documentation:
 ### Optional local container run
 
 Stop the existing server on port 8001, then run docker compose up --build from ztin-mvp. The compose file binds the service to localhost and uses its own named data volume. This is a separate database; it does not migrate your existing Windows data. Container build was not run in this session. Do not expose publicly.
+
+## Version 0.8 local enterprise operations
+
+- Durable opt-in synchronization scheduler with per-site environment-only credentials, Google OAuth refresh, lease, persistent job status, and clearly separated provider metrics.
+- Stripe test-mode Checkout, signed webhook events, replay protection, subscription status and test customer portal. No live key or real payments. Complete sandbox setup and tests require your Stripe account.
+- Site-scoped agency invitations, viewer/planner roles, revocation, report access and owner review of proposals.
+- Local evidence-based growth workflow plus optional OpenAI structured-response adapter, exact-payload approval and manual export. No automatic external publishing or simulated audience acquisition.
+- Local Docker Compose optional .env.local configuration, persistent independent volume and loopback binding. Follow SETUP-LOCAL.md for exact setup and acceptance steps.
+- 15 core tests passed, including mocked report sync and Stripe checkout/webhook processing. Three HTTP ASGI tests were attempted but stalled in the managed environment and remain opt-in. Docker config validated; daemon permission denied. Browser acceptance and live provider/Stripe/AI tests are pending. No public deployment requested.

@@ -7,13 +7,17 @@ import secrets
 import hmac
 import time
 import sqlite3
-from contextlib import contextmanager
+from contextlib import contextmanager, asynccontextmanager
 from datetime import date, datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit, urlencode
 from .enterprise import install as install_enterprise
 from .providers import install as install_providers
 from .security import install as install_security, login_mfa, recovery_reset
+from .sync import install as install_sync
+from .agency import install as install_agency
+from .billing import install as install_billing
+from .growth import install as install_growth
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -181,7 +185,15 @@ def create_app(db_path: Path | str | None = None):
             raise HTTPException(404, "Site not found")
         return row
 
-    app = FastAPI(title="Zenith Traffic Intelligence Nexus", version="0.7.0")
+    @asynccontextmanager
+    async def lifespan(application):
+        await application.state.sync_startup()
+        try:
+            yield
+        finally:
+            await application.state.sync_shutdown()
+
+    app = FastAPI(title="Zenith Traffic Intelligence Nexus", version="0.8.0",lifespan=lifespan)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request:Request,exc:RequestValidationError):
@@ -510,7 +522,7 @@ def create_app(db_path: Path | str | None = None):
 
     @app.get("/static/{filename}", include_in_schema=False)
     async def static_file(filename: str):
-        media = {"style.css": "text/css", "app.js": "application/javascript", "marketing.css":"text/css", "auth.js":"application/javascript", "portal.js":"application/javascript", "marketing.js":"application/javascript", "enterprise.js":"application/javascript", "enterprise.css":"text/css", "refresh.css":"text/css", "refresh.js":"application/javascript", "hero-city.jpg":"image/jpeg", "growth-studio.jpg":"image/jpeg"}
+        media = {"style.css": "text/css", "app.js": "application/javascript", "marketing.css":"text/css", "auth.js":"application/javascript", "portal.js":"application/javascript", "marketing.js":"application/javascript", "enterprise.js":"application/javascript", "enterprise.css":"text/css", "refresh.css":"text/css", "refresh.js":"application/javascript", "operations.js":"application/javascript", "hero-city.jpg":"image/jpeg", "growth-studio.jpg":"image/jpeg"}
         if filename not in media:
             raise HTTPException(404, "File not found")
         if media[filename] == "image/jpeg":
@@ -519,6 +531,10 @@ def create_app(db_path: Path | str | None = None):
     install_enterprise(app,db,site,log,require_user,now,SiteInput)
     install_providers(app,db,site,log,require_user,now)
     install_security(app,db,log,require_user,password_matches,now)
+    install_sync(app,db,site,log,require_user,now)
+    install_agency(app,db,site,log,require_user,now)
+    install_billing(app,db,log,require_user,now)
+    install_growth(app,db,site,log,require_user,now)
     return app
 
 

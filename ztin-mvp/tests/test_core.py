@@ -15,6 +15,13 @@ import httpx
 from unittest.mock import patch
 from ztin.providers import PullInput, request_report
 from ztin.security import SecurityPassword, ConfirmMFA, Code, totp
+from ztin.agency import Invite, Join, AgencyPlan, Review
+from ztin.sync import ScheduleInput, period
+from ztin.growth import GrowRequest, GrowthReview, llm_plan
+from ztin.billing import signed_event
+import hashlib
+import hmac
+import os
 
 
 class CoreTest(unittest.TestCase):
@@ -198,6 +205,85 @@ class CoreTest(unittest.TestCase):
         otp=totp(key,step+1)
         self.call("login",Credentials(email="owner@example.org",password=pw,otp=otp))
         with self.assertRaises(HTTPException):self.call("login",Credentials(email="owner@example.org",password=pw,otp=otp))
+
+    def test_agency_role_isolation_and_revocation(self):
+        s=self.call("register",SiteInput(name="Shared",url="https://shared.example.org"),1)
+        self.call("signup",Registration(name="Planner",email="planner@example.org",password="planner-password-123"))
+        invite=self.call("agency_invite",Invite(site_id=s["id"],email="planner@example.org",role="planner"),1)
+        with self.assertRaises(HTTPException):self.call("agency_join",Join(token=invite["token"]),1)
+        self.call("agency_join",Join(token=invite["token"]),2)
+        with self.assertRaises(HTTPException):self.call("agency_join",Join(token=invite["token"]),2)
+        self.assertEqual(self.call("agency_report",s["id"],2)["role"],"planner")
+        with self.assertRaises(HTTPException):self.call("metrics",s["id"],2)
+        p=self.call("agency_propose",s["id"],AgencyPlan(title="New content",objective="Improve useful landing pages"),2)
+        with self.assertRaises(HTTPException):self.call("agency_review",p["id"],Review(decision="approved"),2)
+        self.call("agency_review",p["id"],Review(decision="approved"),1)
+        self.call("agency_revoke",s["id"],2,1)
+        with self.assertRaises(HTTPException):self.call("agency_report",s["id"],2)
+
+    def test_growth_workflow_review(self):
+        s=self.call("register",SiteInput(name="Growth",url="https://growth.example.org"),1)
+        w=self.call("growth_create",GrowRequest(site_id=s["id"]),1)
+        row=self.call("growth_workflows",s["id"],1)[0]
+        self.assertEqual(row["origin"],"local")
+        with self.assertRaises(HTTPException):self.call("growth_review",w["id"],GrowthReview(decision="approved",expected_hash="0"*64),1)
+        self.call("growth_review",w["id"],GrowthReview(decision="approved",expected_hash=row["hash"]),1)
+        self.assertIn(b"not published",self.call("growth_export",w["id"],1).body)
+        with self.assertRaises(HTTPException):self.call("growth_create",GrowRequest(site_id=s["id"],mode="ai",authorized=False),1)
+
+    def test_sync_opt_in_and_periods(self):
+        s=self.call("register",SiteInput(name="Sync",url="https://sync.example.org"),1)
+        item=ScheduleInput(site_id=s["id"],provider="Ahrefs",interval_hours=24,authorized=True)
+        with patch.dict(os.environ,{},clear=True):
+            with self.assertRaises(HTTPException):self.call("schedule",item,1)
+        with patch.dict(os.environ,{f"ZTIN_SITE_{s['id']}_AHREFS_API_KEY":"fixture-key"}):
+            self.assertTrue(self.call("schedule",item,1)["enabled"])
+            job=self.call("schedules",1)[0]
+            self.assertTrue(job["configured"])
+            with patch("ztin.sync.credential",return_value="fixture-key"),patch("ztin.sync.request_report",return_value=[("estimated_organic_visits","estimate",25,"2026-12-24","2026-12-24","Mock provider report")]):
+                self.assertTrue(self.app.state.sync_tick())
+                self.assertFalse(self.app.state.sync_tick())
+            self.assertEqual(self.call("metrics",s["id"],1)[0]["value"],25)
+            self.call("stop_sync",job["id"],1)
+            self.assertEqual(self.call("schedules",1)[0]["enabled"],0)
+        self.assertEqual(period("Similarweb",date(2026,12,25)),(date(2026,11,1),date(2026,11,30)))
+
+    def test_sandbox_billing_signatures(self):
+        secret="whsec_fixture"
+        stamp=int(time.time())
+        def sign(obj):
+            raw=json.dumps(obj).encode()
+            sig=hmac.new(secret.encode(),str(stamp).encode()+b"."+raw,hashlib.sha256).hexdigest()
+            return raw,f"t={stamp},v1={sig}"
+        payload={"id":"evt_test_1","livemode":False}
+        raw,sig=sign(payload)
+        self.assertEqual(signed_event(raw,sig,secret,stamp)["id"],payload["id"])
+        with self.assertRaises(HTTPException):signed_event(raw+b" ",sig,secret,stamp)
+        raw,sig=sign({"id":"evt_live_1","livemode":True})
+        with self.assertRaises(HTTPException):signed_event(raw,sig,secret,stamp)
+        self.assertFalse(self.call("billing_status",1)["real_charges"])
+
+    def test_sandbox_checkout_and_webhook_replay(self):
+        cfg={"ZTIN_STRIPE_KEY":"sk_test_fixture","ZTIN_STRIPE_PRICE_ID":"price_fixture","ZTIN_STRIPE_WEBHOOK_SECRET":"whsec_fixture"}
+        async def inline(fn,*args):return fn(*args)
+        with patch.dict(os.environ,cfg),patch("ztin.billing.run_in_threadpool",inline),patch("ztin.billing.stripe_request",return_value={"id":"cs_test_fixture","url":"https://checkout.stripe.com/c/pay/fixture","livemode":False}):
+            self.assertEqual(self.call("checkout",1)["mode"],"test")
+            stamp=int(time.time())
+            body=json.dumps({"id":"evt_fixture","type":"checkout.session.completed","livemode":False,"created":stamp,"data":{"object":{"id":"cs_test_fixture","mode":"subscription","payment_status":"paid","customer":"cus_fixture","subscription":"sub_fixture"}}}).encode()
+            sig=hmac.new(b"whsec_fixture",str(stamp).encode()+b"."+body,hashlib.sha256).hexdigest()
+            def request():
+                async def receive():return {"type":"http.request","body":body,"more_body":False}
+                return Request({"type":"http","headers":[(b"stripe-signature",f"t={stamp},v1={sig}".encode())]},receive)
+            self.assertTrue(self.call("webhook",request())["received"])
+            self.assertTrue(self.call("webhook",request())["duplicate"])
+            self.assertEqual(self.call("billing_status",1)["status"],"test_checkout_completed")
+
+    def test_ai_output_validation(self):
+        plan={"actions":[{"channel":"Content","action":"Review useful page content against available search evidence.","success_metric":"Actual search clicks","evidence":"No baseline report yet"}]}
+        body={"output":[{"type":"message","content":[{"type":"output_text","text":json.dumps(plan)}]}]}
+        client=httpx.Client(transport=httpx.MockTransport(lambda r:httpx.Response(200,json=body)))
+        with patch.dict(os.environ,{"ZTIN_OPENAI_API_KEY":"fixture-not-real","ZTIN_OPENAI_MODEL":"fixture-model"}),patch("ztin.growth.httpx.Client",return_value=client):
+            self.assertEqual(llm_plan([]).actions[0].channel,"Content")
 
 
 if __name__ == "__main__":

@@ -270,3 +270,5 @@ ZTIN is a design proposal, not a verified production system. The comparison desc
 - 2026-12-25 - Published the v0.6 capability review and local enterprise operations release: portfolio import, audience report charts/CSV, campaign wizard, usage, support log, scoped API keys and UX improvements. Seven core tests passed; external service integrations and production acceptance remain pending.
 
 - 2026-12-25 - ZTIN v0.7: original light editorial brand refresh, read-only on-demand provider adapters for four sources, optional SMTP verification and authenticator MFA. Nine local core tests passed (including mocked provider calls); no live-provider or email acceptance proof; production gaps remain.
+
+- 2026-12-25 - ZTIN v0.8: durable report scheduler, Stripe test-mode checkout and webhook handling, site-scoped agency collaboration, reviewed growth workflows, local Docker and integration setup guide. Fifteen core tests passed; actual credentials, Docker daemon and browser verification pending.
