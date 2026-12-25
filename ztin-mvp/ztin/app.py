@@ -10,7 +10,8 @@ import sqlite3
 from contextlib import contextmanager
 from datetime import date, datetime, timezone
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlencode
+from .enterprise import install as install_enterprise
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -83,6 +84,13 @@ class CampaignInput(BaseModel):
     objective: str = Field(min_length=1,max_length=500)
     start: date
     end: date
+    audience: str = Field(default="",max_length=500)
+    budget: float = Field(default=0,ge=0,le=1e8,allow_inf_nan=False)
+    currency: str = Field(default="AED",pattern="^(AED|USD|EUR)$")
+    target: int = Field(default=0,ge=0,le=100000000)
+    utm_source: str = Field(default="",max_length=100)
+    utm_medium: str = Field(default="",max_length=100)
+    utm_campaign: str = Field(default="",max_length=100)
     @model_validator(mode="after")
     def validate_campaign(self):
         if self.channel not in CHANNELS or self.start>self.end:
@@ -170,7 +178,7 @@ def create_app(db_path: Path | str | None = None):
             raise HTTPException(404, "Site not found")
         return row
 
-    app = FastAPI(title="Zenith Traffic Intelligence Nexus", version="0.3.0")
+    app = FastAPI(title="Zenith Traffic Intelligence Nexus", version="0.6.0")
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request:Request,exc:RequestValidationError):
@@ -270,6 +278,15 @@ def create_app(db_path: Path | str | None = None):
             c.execute("DELETE FROM sessions WHERE account_id=?",(user_id,))
             log(c,user_id,"account.password_changed","Previous sessions revoked")
             return session_response(c,user_id)
+
+    @app.post("/api/account/signout-all")
+    async def signout_all(user_id:int=Depends(require_user)):
+        with db() as c:
+            c.execute("DELETE FROM sessions WHERE account_id=?",(user_id,))
+            log(c,user_id,"account.sessions_revoked","All sessions revoked")
+        response=JSONResponse({"authenticated":False})
+        response.delete_cookie(COOKIE,path="/")
+        return response
 
     @app.middleware("http")
     async def local_write_guard(request: Request, call_next):
@@ -404,7 +421,7 @@ def create_app(db_path: Path | str | None = None):
     @app.get("/api/campaigns")
     async def campaigns(user_id:int=Depends(require_user)):
         with db() as c:
-            return [dict(r) for r in c.execute("SELECT c.*,s.name AS site_name FROM campaigns c JOIN sites s ON c.site_id=s.id WHERE s.account_id=? ORDER BY c.id DESC",(user_id,))]
+            return [dict(r) for r in c.execute("SELECT c.*,s.name AS site_name,d.audience,d.budget,d.currency,d.target,d.utm_url FROM campaigns c JOIN sites s ON c.site_id=s.id LEFT JOIN campaign_details d ON d.campaign_id=c.id WHERE s.account_id=? ORDER BY c.id DESC",(user_id,))]
 
     @app.post("/api/campaigns",status_code=201)
     async def create_campaign(item:CampaignInput,user_id:int=Depends(require_user)):
@@ -413,6 +430,10 @@ def create_app(db_path: Path | str | None = None):
             if s["demo"]:
                 raise HTTPException(409,"Register a website to create a planning campaign")
             row_id=c.execute("INSERT INTO campaigns(site_id,name,channel,objective,start,end,created) VALUES(?,?,?,?,?,?,?)",(item.site_id,item.name,item.channel,item.objective,str(item.start),str(item.end),now())).lastrowid
+            if any((item.utm_source,item.utm_medium,item.utm_campaign)) and not all((item.utm_source,item.utm_medium,item.utm_campaign)):
+                raise HTTPException(422,"Supply all three UTM fields or leave them empty")
+            tracking=s["url"]+"/?"+urlencode({"utm_source":item.utm_source,"utm_medium":item.utm_medium,"utm_campaign":item.utm_campaign}) if item.utm_source else ""
+            c.execute("INSERT INTO campaign_details VALUES(?,?,?,?,?,?)",(row_id,item.audience,item.budget,item.currency,item.target,tracking))
             log(c,user_id,"campaign.planned",item.name)
             return dict(c.execute("SELECT * FROM campaigns WHERE id=?",(row_id,)).fetchone())
 
@@ -435,7 +456,7 @@ def create_app(db_path: Path | str | None = None):
     async def report(site_id:int,user_id:int=Depends(require_user)):
         with db() as c:
             s=site(c,site_id,user_id)
-            data={"website":s["url"],"name":s["name"],"demo":bool(s["demo"]),"ownership_verified":False,"generated":now(),"measurement_note":"Imported observations, not independently validated. No synthetic QA values are counted as organic traffic.","metrics":[dict(r) for r in c.execute("SELECT * FROM metrics WHERE site_id=? ORDER BY end DESC",(site_id,))],"campaign_plans":[dict(r) for r in c.execute("SELECT * FROM campaigns WHERE site_id=?",(site_id,))],"recommendations":[dict(r) for r in c.execute("SELECT * FROM opportunities WHERE site_id=?",(site_id,))]}
+            data={"website":s["url"],"name":s["name"],"demo":bool(s["demo"]),"ownership_verified":False,"generated":now(),"measurement_note":"Imported observations, not independently validated. No synthetic QA values are counted as organic traffic.","metrics":[dict(r) for r in c.execute("SELECT * FROM metrics WHERE site_id=? ORDER BY end DESC",(site_id,))],"campaign_plans":[dict(r) for r in c.execute("SELECT c.*,d.audience,d.budget,d.currency,d.target,d.utm_url FROM campaigns c LEFT JOIN campaign_details d ON c.id=d.campaign_id WHERE c.site_id=?",(site_id,))],"recommendations":[dict(r) for r in c.execute("SELECT * FROM opportunities WHERE site_id=?",(site_id,))]}
             return JSONResponse(data,headers={"Content-Disposition":f"attachment; filename=ztin-report-{site_id}.json"})
 
     @app.get("/api/integrations")
@@ -485,12 +506,13 @@ def create_app(db_path: Path | str | None = None):
 
     @app.get("/static/{filename}", include_in_schema=False)
     async def static_file(filename: str):
-        media = {"style.css": "text/css", "app.js": "application/javascript", "marketing.css":"text/css", "auth.js":"application/javascript", "portal.js":"application/javascript", "marketing.js":"application/javascript", "hero-city.jpg":"image/jpeg", "growth-studio.jpg":"image/jpeg"}
+        media = {"style.css": "text/css", "app.js": "application/javascript", "marketing.css":"text/css", "auth.js":"application/javascript", "portal.js":"application/javascript", "marketing.js":"application/javascript", "enterprise.js":"application/javascript", "enterprise.css":"text/css", "hero-city.jpg":"image/jpeg", "growth-studio.jpg":"image/jpeg"}
         if filename not in media:
             raise HTTPException(404, "File not found")
         if media[filename] == "image/jpeg":
             return Response((STATIC / filename).read_bytes(), media_type=media[filename], headers={"Cache-Control":"public, max-age=3600"})
         return Response((STATIC / filename).read_text(encoding="utf-8-sig"), media_type=media[filename])
+    install_enterprise(app,db,site,log,require_user,now,SiteInput)
     return app
 
 

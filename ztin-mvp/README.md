@@ -65,3 +65,14 @@ The default suite exercises core route/business workflow functions without a soc
 - Two original AI-generated images: Dubai skyline and analytics workspace, self-hosted as optimized JPEGs.
 - Responsive homepage imagery, workflow feature, account and portal branding; images are illustrative, not actual analytics evidence.
 - Assets served through the existing allowlisted static endpoint with binary JPEG responses. Existing account data and workflow remain unchanged.
+
+## Version 0.6 enterprise operations
+
+- Additive SQLite schema: existing accounts, sites, observations and campaign plans remain in the same database.
+- Portfolio CSV import (name,url; up to 500), client groups and provider reference fields. References do not verify ownership or connect providers.
+- Audience CSV import (date,segment,value; up to 2,000 rows, one source/metric/dimension at a time), date filtering, daily/segment charts and CSV export. Imports are user supplied, not independently verified. Demo trend reconciles to the existing 920-session fixture.
+- Campaign wizard with objective, audience, dates, target, budget and optional UTM link. Targets are goals; campaign execution stays manual.
+- Usage metrics, budget allocation calculator, local support log, site-scoped revocable API keys, sign out all sessions and portal theme switch.
+- Public solution cards, budget calculator and consistent original imagery.
+- No production email verification, MFA, OAuth, automatic report sync, live payments, multi-user agency tenant sharing, automated acquisition, or independent real-world verification. Support tickets are local records only.
+- All new controls are local MVP workflows; live browser acceptance and three opt-in HTTP integration tests remain pending. Seven core tests passed.

@@ -8,6 +8,8 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 from starlette.requests import Request
 from ztin.app import create_app, SiteInput, MetricInput, Decision, Registration, Credentials, Recovery, CampaignInput, CampaignStatus, AccountStatus
+from ztin.enterprise import BulkSites, SiteProfile, AudienceImport, TicketInput, KeyInput
+from datetime import date
 
 
 class CoreTest(unittest.TestCase):
@@ -111,6 +113,46 @@ class CoreTest(unittest.TestCase):
         self.call("admin_status",2,AccountStatus(disabled=True),1)
         with self.assertRaises(HTTPException):self.call("login",Credentials(email="member@example.org",password="member-password-123"))
         with self.assertRaises(HTTPException):self.call("admin_status",1,AccountStatus(disabled=True),1)
+
+    def test_enterprise_portfolio_audience_and_key(self):
+        self.call("signup",Registration(name="Other",email="other@example.org",password="other-password-123"))
+        batch=BulkSites(csv_text="name,url\nOne,https://one.example.org\nTwo,https://two.example.org\n")
+        self.assertEqual(self.call("bulk_sites",batch,1)["added"],2)
+        self.assertEqual(self.call("bulk_sites",batch,1)["duplicates"],2)
+        s=self.call("portfolio",1)[0]
+        self.call("site_profile",s["id"],SiteProfile(client="Zenith",ga4_property="123456"),1)
+        self.assertEqual(self.call("portfolio",1)[0]["client"],"Zenith")
+        with self.assertRaises(HTTPException): self.call("site_profile",s["id"],SiteProfile(client="Other"),2)
+        item=AudienceImport(site_id=s["id"],csv_text="date,segment,value\n2026-12-01,all,40\n2026-12-02,all,60",evidence="Authorized sample export",source="GA4",metric="sessions",dimension="daily")
+        self.assertEqual(self.call("audience_import",item,1)["added"],2)
+        self.assertEqual(self.call("audience_import",item,1)["duplicates"],2)
+        with self.assertRaises(HTTPException): self.call("audience_import",item,2)
+        result=self.call("audience",s["id"],"GA4","sessions","daily",date(2026,12,1),date(2026,12,1),1)
+        self.assertEqual(result["rows"][0]["value"],40)
+        self.assertEqual(len(result["rows"]),1)
+        self.assertIn(b"Authorized sample export",self.call("audience_csv",s["id"],"GA4","sessions","daily",date(2026,12,1),date(2026,12,31),1).body)
+        self.call("import_metric",MetricInput(site_id=s["id"],source="GA4",metric="sessions",value=100,start="2026-12-01",end="2026-12-02",evidence="Imported report"),1)
+        key=self.call("create_key",KeyInput(site_id=s["id"],name="Test"),1)
+        self.assertNotIn("token",self.call("keys",1)[0])
+        self.assertEqual(self.call("key_observations","Bearer "+key["token"])["observations"][0]["value"],100)
+        self.call("revoke_key",key["id"],1)
+        with self.assertRaises(HTTPException): self.call("key_observations","Bearer "+key["token"])
+        demo=self.call("demo",1)
+        data=self.call("audience",demo["id"],"GA4","sessions","daily",date(2026,12,1),date(2026,12,31),1)
+        self.assertTrue(data["demo"])
+        self.assertEqual(sum(r["value"] for r in data["rows"]),920)
+
+    def test_enterprise_campaign_support_and_usage(self):
+        s=self.call("register",SiteInput(name="Test",url="https://example.org"),1)
+        c=self.call("create_campaign",CampaignInput(site_id=s["id"],name="Newsletter",channel="Opt-in email",objective="Reach subscribed readers",start="2026-12-25",end="2026-12-31",budget=250,audience="Subscribers",target=100,utm_source="newsletter",utm_medium="email",utm_campaign="winter"),1)
+        plan=self.call("campaigns",1)[0]
+        self.assertEqual(plan["budget"],250)
+        self.assertIn("utm_campaign=winter",plan["utm_url"])
+        t=self.call("create_ticket",TicketInput(subject="Import help",message="Need help importing a report"),1)
+        self.assertEqual(self.call("usage",1)["tickets"],1)
+        self.call("close_ticket",t["id"],1)
+        self.assertEqual(self.call("usage",1)["tickets"],0)
+        self.assertFalse(self.call("usage",1)["billing_enabled"])
 
 
 if __name__ == "__main__":
