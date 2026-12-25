@@ -1,4 +1,4 @@
-# ZTIN 0.1 — End-to-End Local MVP
+# ZTIN 0.2 — End-to-End Local MVP
 
 This runnable prototype implements the local data-to-recommendation workflow: website registry, illustrative demo or manually imported source observations, separate observed/estimated/synthetic metrics, rule-based opportunity analysis, exact-hash approval/rejection, approved plan export and activity audit history. It uses FastAPI, SQLite and a responsive vanilla web UI. It is not a live traffic generator, deployed enterprise platform, or connected SEO/AI service.
 
@@ -14,6 +14,14 @@ python -m venv .venv
 ```
 
 Open http://127.0.0.1:8000 and click **Load illustrative demo**. On Visual Studio, open the folder using Python development support and run the same terminal commands. Swagger API reference: http://127.0.0.1:8000/docs. Stop with Ctrl+C.
+
+## Dashboard branding and interface
+
+The 0.2 UI uses a distinct navy, gold and cyan enterprise design, with a website summary, provider-specific metrics, source intelligence, a filterable observation table, clear site-selection controls and a guided approval/export workflow.
+
+To place your company logo in the dashboard, open the **Choose company logo** control in the sidebar and select a PNG, JPEG or WebP file up to 2 MB. The app validates and decodes the image, then retains it in this browser's local storage. Reset logo restores the ZTIN mark. The exact uploaded artwork could not be materialized during development, so no image asset is bundled; select your original image locally. No logo is sent to the backend or committed to the public repository.
+
+The live reference website could not be visually inspected due to managed browser restrictions. The design reflects the user's branding and comparable high-level dashboard needs while remaining visually distinct; no competitor interface was copied. Actual visual/browser verification remains pending.
 
 ## Verify
 
