@@ -4,7 +4,7 @@
 
 Architecture comparison and design proposal. This document contains a public-facing conceptual design only; no private infrastructure, client data, production configuration or credentials.
 
-## Runnable source code — ZTIN 0.1 local MVP
+## Runnable source code — ZTIN 0.2 local MVP
 
 [Open source code and setup guide](ztin-mvp/README.md).
 
@@ -246,3 +246,5 @@ ZTIN is a design proposal, not a verified production system. The comparison desc
 - 2026-12-25 — Uploaded the standalone SVG visual architecture and embedded it in the README.
 
 - 2026-12-25 — Published ZTIN 0.1 local MVP source, dashboard, tests, and clone instructions. Ten uploaded files verified; core tests passed; live HTTP/browser verification remains pending.
+
+- 2026-12-25 — ZTIN 0.2 UI refresh: distinct navy/gold/cyan branding, browser-local logo picker, site selection summary, provider-separated metrics and filtering, clarified workflow. Core tests passed; live visual/HTTP verification pending. Original logo attachment could not be materialized; select it in the application.
