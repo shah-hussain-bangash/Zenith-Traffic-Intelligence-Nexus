@@ -4,7 +4,15 @@
 
 Architecture comparison and design proposal. This document contains a public-facing conceptual design only; no private infrastructure, client data, production configuration or credentials.
 
-## Runnable source code — ZTIN 0.2 local MVP
+## ZTIN 0.3 — Public website and customer portal
+
+[Source code, setup and limitations](ztin-mvp/README.md).
+
+The customer journey now includes a public homepage, free local signup, login/logout, one-time recovery codes, password change, account-scoped website records and analytics, campaign planning, recommendations, JSON reports, and local account administration. The first local account is administrator. Provider connections remain explicitly unconnected and domains unverified; no real campaign delivery, production identity, subscriptions or billing are implemented.
+
+Run the existing Uvicorn command and open the homepage, then sign up. The version uses a new local SQLite database; older records remain intact but are not automatically migrated. Five direct workflow tests passed; HTTP/browser verification remains pending.
+
+## Runnable source code — ZTIN 0.3 local MVP
 
 [Open source code and setup guide](ztin-mvp/README.md).
 
@@ -248,3 +256,5 @@ ZTIN is a design proposal, not a verified production system. The comparison desc
 - 2026-12-25 — Published ZTIN 0.1 local MVP source, dashboard, tests, and clone instructions. Ten uploaded files verified; core tests passed; live HTTP/browser verification remains pending.
 
 - 2026-12-25 — ZTIN 0.2 UI refresh: distinct navy/gold/cyan branding, browser-local logo picker, site selection summary, provider-separated metrics and filtering, clarified workflow. Core tests passed; live visual/HTTP verification pending. Original logo attachment could not be materialized; select it in the application.
+
+- 2026-12-25 — Released ZTIN 0.3 customer journey: homepage, auth, recovery, account-scoped portal, campaigns, reporting and admin. Verified 12 source files and five passing core tests. Live integrations, domain verification and production security review remain pending.
