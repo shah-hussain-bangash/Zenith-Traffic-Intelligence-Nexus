@@ -264,3 +264,5 @@ ZTIN is a design proposal, not a verified production system. The comparison desc
 - 2026-12-25 — Released ZTIN 0.3 customer journey: homepage, auth, recovery, account-scoped portal, campaigns, reporting and admin. Verified 12 source files and five passing core tests. Live integrations, domain verification and production security review remain pending.
 
 - 2026-12-25 — ZTIN 0.4 UI refresh: public homepage, authentication experience, responsive navigation, dedicated portal views, search/filter tools and shared local logo. Ten release files verified; core tests passed; live visual verification pending.
+
+- 2026-12-25 - ZTIN 0.5 visual identity: original self-hosted skyline and analytics workspace images, responsive marketing, account and portal styling, and binary asset validation.

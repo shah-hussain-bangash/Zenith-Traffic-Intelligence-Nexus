@@ -59,3 +59,9 @@ The default suite exercises core route/business workflow functions without a soc
 - No automated or fabricated audience acquisition, fake search clicks, or analytics manipulation.
 
 
+
+## Version 0.5 visual identity
+
+- Two original AI-generated images: Dubai skyline and analytics workspace, self-hosted as optimized JPEGs.
+- Responsive homepage imagery, workflow feature, account and portal branding; images are illustrative, not actual analytics evidence.
+- Assets served through the existing allowlisted static endpoint with binary JPEG responses. Existing account data and workflow remain unchanged.

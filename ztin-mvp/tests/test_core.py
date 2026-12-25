@@ -64,6 +64,13 @@ class CoreTest(unittest.TestCase):
         self.assertEqual(self.call("health")["status"], "ok")
         self.assertIn(b"Zenith Traffic Intelligence Nexus", self.call("landing").body)
         self.assertIn(b"fetch", self.call("static_file", "app.js").body)
+        self.assertIn(b"growth-studio.jpg", self.call("landing").body)
+        for asset in ("hero-city.jpg", "growth-studio.jpg"):
+            response = self.call("static_file", asset)
+            self.assertEqual(response.headers["content-type"], "image/jpeg")
+            self.assertTrue(response.body.startswith(bytes.fromhex("ffd8ff")))
+        with self.assertRaises(HTTPException):
+            self.call("static_file", "unlisted.jpg")
         self.call("demo",1)
         self.assertEqual(self.call("activity",1)[0]["action"], "demo.loaded")
 
