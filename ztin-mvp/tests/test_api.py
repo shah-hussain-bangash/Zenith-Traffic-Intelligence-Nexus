@@ -12,6 +12,8 @@ class WorkflowTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.client = TestClient(create_app(Path(self.tmp.name) / "test.db"))
+        response=self.client.post("/api/auth/signup",json={"name":"Owner","email":"owner@example.org","password":"long-password-123"})
+        self.assertEqual(response.status_code,201)
 
     def tearDown(self):
         self.client.close()
