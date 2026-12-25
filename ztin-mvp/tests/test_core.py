@@ -59,7 +59,7 @@ class CoreTest(unittest.TestCase):
 
     def test_activity_and_assets(self):
         self.assertEqual(self.call("health")["status"], "ok")
-        self.assertIn(b"Traffic intelligence", self.call("landing").body)
+        self.assertIn(b"Zenith Traffic Intelligence Nexus", self.call("landing").body)
         self.assertIn(b"fetch", self.call("static_file", "app.js").body)
         self.call("demo")
         self.assertEqual(self.call("activity")[0]["action"], "demo.loaded")
@@ -67,3 +67,4 @@ class CoreTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
