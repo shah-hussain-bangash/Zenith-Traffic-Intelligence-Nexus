@@ -18,6 +18,14 @@ This extension maps real traffic sources to authorized backend workflows, audien
 
 ### ZTIN — Enterprise Traffic Growth Architecture
 
+![ZTIN — Enterprise Traffic Growth Architecture](docs/architecture/ztin-enterprise-traffic-growth-architecture.svg)
+
+[Open full-size architecture image](docs/architecture/ztin-enterprise-traffic-growth-architecture.svg)
+
+<details>
+<summary>View the editable Mermaid architecture diagram</summary>
+
+
 ```mermaid
 flowchart TD
  subgraph INPUTS["Authorized intelligence sources"]
@@ -94,6 +102,8 @@ flowchart TD
  class ORGANIC,AID,SOCIAL,REF,PAID,EMAIL,DIRECT,VIS,WEB,ENG channel
  class CDN,MEAS,REC,EXT,DASH measure
 ```
+
+</details>
 
 This proposed architecture connects genuine audience discovery and acquisition channels with the ZTIN backend, owned sites, conversion measurement and continuous optimization. Authorized synthetic QA is reported separately.
 
@@ -218,3 +228,5 @@ ZTIN is a design proposal, not a verified production system. The comparison desc
 - 2026-12-25 — ZTIN 2.1 audience acquisition and traffic-source architecture uploaded; end-to-end flow, backend APIs, channel measurement and validation gates documented.
 
 - 2026-12-25 — Embedded the full ZTIN 2.1 end-to-end traffic growth architecture directly in the README for immediate viewing.
+
+- 2026-12-25 — Uploaded the standalone SVG visual architecture and embedded it in the README.
