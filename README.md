@@ -4,6 +4,12 @@
 
 Architecture comparison and design proposal. This document contains a public-facing conceptual design only; no private infrastructure, client data, production configuration or credentials.
 
+## Architecture evolution — ZTIN 2.0
+
+[Explore the advanced agentic organic growth architecture](docs/architecture/ztin-v2-agentic-growth.md).
+
+The expanded design introduces 24 proposed growth capabilities, seven bounded agents, separate intelligence/control/execution/measurement planes, approval-bound publishing, backend data contracts, evidence-driven optimization, and reliability/security gates. These are planned capabilities, not verified deployed features.
+ 
 ## Executive comparison
 
 Traffic Creator describes configurable browser-simulated website visits for testing and measurement. ZTIN proposes a different, complementary approach: a closed-loop SEO and audience-growth system that discovers genuine search demand, prioritizes improvements, validates content changes and measures outcomes after publication.
@@ -119,4 +125,5 @@ ZTIN is a design proposal, not a verified production system. The comparison desc
 
 ## Project activity
 
-2026-12-25 — Initial public architecture comparison prepared. Implementation, integrations and performance benchmarking are pending.
+- 2026-12-25 — Initial public architecture comparison prepared.
+- 2026-12-25 — ZTIN 2.0 agentic growth blueprint uploaded, including architecture diagrams, capability map, data model, measurement and acceptance gates. Implementation, integrations and performance benchmarking remain pending.
