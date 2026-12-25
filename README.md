@@ -4,6 +4,20 @@
 
 Architecture comparison and design proposal. This document contains a public-facing conceptual design only; no private infrastructure, client data, production configuration or credentials.
 
+## Runnable source code — ZTIN 0.1 local MVP
+
+[Open source code and setup guide](ztin-mvp/README.md).
+
+```powershell
+git clone https://github.com/shah-hussain-bangash/Zenith-Traffic-Intelligence-Nexus.git
+cd Zenith-Traffic-Intelligence-Nexus\ztin-mvp
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m uvicorn ztin.app:app --host 127.0.0.1 --port 8000
+```
+
+Open http://127.0.0.1:8000. This local MVP includes a responsive dashboard, FastAPI, SQLite, registry, manual metrics, an illustrative demo, rule-based organic recommendations, exact-hash approval, plan export and activity history. No live provider integration, production authentication, LLM or website publishing. Three core workflow tests passed; Python/JavaScript syntax validation passed. Three separate HTTP/ASGI tests were skipped after the local harness stalled and socket access was denied. Live browser interaction remains unverified.
+
 ## Architecture evolution — ZTIN 2.0
 
 [Explore the advanced agentic organic growth architecture](docs/architecture/ztin-v2-agentic-growth.md).
@@ -230,3 +244,5 @@ ZTIN is a design proposal, not a verified production system. The comparison desc
 - 2026-12-25 — Embedded the full ZTIN 2.1 end-to-end traffic growth architecture directly in the README for immediate viewing.
 
 - 2026-12-25 — Uploaded the standalone SVG visual architecture and embedded it in the README.
+
+- 2026-12-25 — Published ZTIN 0.1 local MVP source, dashboard, tests, and clone instructions. Ten uploaded files verified; core tests passed; live HTTP/browser verification remains pending.
