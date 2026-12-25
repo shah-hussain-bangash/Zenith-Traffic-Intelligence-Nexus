@@ -10,6 +10,12 @@ Architecture comparison and design proposal. This document contains a public-fac
 
 The expanded design introduces 24 proposed growth capabilities, seven bounded agents, separate intelligence/control/execution/measurement planes, approval-bound publishing, backend data contracts, evidence-driven optimization, and reliability/security gates. These are planned capabilities, not verified deployed features.
  
+## Architecture evolution — ZTIN 2.1
+
+[Explore the complete traffic-source and audience acquisition backend architecture](docs/architecture/ztin-v2.1-audience-acquisition.md).
+
+This extension maps real traffic sources to authorized backend workflows, audience choices, website delivery, conversions and measurement. It includes 20 supplementary capability ideas, nine candidate API service boundaries, channel-based measurement and validation gates. Proposed features are not implemented or benchmarked.
+
 ## Executive comparison
 
 Traffic Creator describes configurable browser-simulated website visits for testing and measurement. ZTIN proposes a different, complementary approach: a closed-loop SEO and audience-growth system that discovers genuine search demand, prioritizes improvements, validates content changes and measures outcomes after publication.
@@ -127,3 +133,5 @@ ZTIN is a design proposal, not a verified production system. The comparison desc
 
 - 2026-12-25 — Initial public architecture comparison prepared.
 - 2026-12-25 — ZTIN 2.0 agentic growth blueprint uploaded, including architecture diagrams, capability map, data model, measurement and acceptance gates. Implementation, integrations and performance benchmarking remain pending.
+
+- 2026-12-25 — ZTIN 2.1 audience acquisition and traffic-source architecture uploaded; end-to-end flow, backend APIs, channel measurement and validation gates documented.
