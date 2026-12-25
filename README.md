@@ -12,7 +12,11 @@ The customer journey now includes a public homepage, free local signup, login/lo
 
 Run the existing Uvicorn command and open the homepage, then sign up. The version uses a new local SQLite database; older records remain intact but are not automatically migrated. Five direct workflow tests passed; HTTP/browser verification remains pending.
 
-## Runnable source code — ZTIN 0.3 local MVP
+## ZTIN 0.4 — Refined public website and portal experience
+
+New light SaaS homepage with a dark illustrative product preview, distinct branding, mobile navigation, shared browser-local logo, password visibility control, dedicated portal views and search/filter controls. No backend growth or provider capability claims changed. Five core workflow tests passed, along with JavaScript syntax and DOM binding checks. Live browser visual quality remains unverified.
+
+## Runnable source code — ZTIN 0.4 local MVP
 
 [Open source code and setup guide](ztin-mvp/README.md).
 
@@ -258,3 +262,5 @@ ZTIN is a design proposal, not a verified production system. The comparison desc
 - 2026-12-25 — ZTIN 0.2 UI refresh: distinct navy/gold/cyan branding, browser-local logo picker, site selection summary, provider-separated metrics and filtering, clarified workflow. Core tests passed; live visual/HTTP verification pending. Original logo attachment could not be materialized; select it in the application.
 
 - 2026-12-25 — Released ZTIN 0.3 customer journey: homepage, auth, recovery, account-scoped portal, campaigns, reporting and admin. Verified 12 source files and five passing core tests. Live integrations, domain verification and production security review remain pending.
+
+- 2026-12-25 — ZTIN 0.4 UI refresh: public homepage, authentication experience, responsive navigation, dedicated portal views, search/filter tools and shared local logo. Ten release files verified; core tests passed; live visual verification pending.
