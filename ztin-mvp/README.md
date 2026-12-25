@@ -26,6 +26,14 @@ Open http://127.0.0.1:8000, click **Sign up free**, save the one-time recovery c
 - **Data preservation:** version 0.3 uses a new database `data/ztin-v03.db`. Existing `data/ztin.db` remains unchanged. Previous local records are not migrated or assigned silently; create a free account and import your authorized records again.
 - Save the recovery code securely. No email delivery or email verification is configured. Run only on localhost; this is not production authentication or a publicly deployable service.
 
+## Version 0.4 user experience
+
+- Refined public homepage with distinct light SaaS design, dark product preview and explicitly labelled illustrative values.
+- Responsive public navigation, shared browser-local logo across homepage, authentication and portal, and password visibility control.
+- Dedicated, directly navigable portal views: overview, registry, analytics, growth studio, campaigns, connections, reports, account, authorized admin and activity.
+- Website and observation search; campaign-status filtering; persistent active-site selection during navigation.
+- No backend provider or traffic delivery capabilities have been added or claimed. Live browser rendering and visual QA remain pending; core workflow tests and JavaScript/DOM checks passed.
+
 ## Verify
 
 ```powershell
@@ -49,4 +57,5 @@ The default suite exercises core route/business workflow functions without a soc
 - Imported values are user-supplied observations, not independently verified traffic. Synthetic values are classified separately. Demo data is clearly labelled and cannot be appended to via import.
 - Replace the rule-based evaluator with reviewed typed agent workflows, implement verified ownership and scoped read-only provider adapters, then independently test authorization, staging, publishing and rollback before production.
 - No automated or fabricated audience acquisition, fake search clicks, or analytics manipulation.
+
 
