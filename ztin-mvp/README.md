@@ -1,4 +1,4 @@
-# ZTIN 0.2 — End-to-End Local MVP
+# ZTIN 0.1 — End-to-End Local MVP
 
 This runnable prototype implements the local data-to-recommendation workflow: website registry, illustrative demo or manually imported source observations, separate observed/estimated/synthetic metrics, rule-based opportunity analysis, exact-hash approval/rejection, approved plan export and activity audit history. It uses FastAPI, SQLite and a responsive vanilla web UI. It is not a live traffic generator, deployed enterprise platform, or connected SEO/AI service.
 
@@ -13,15 +13,18 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m uvicorn ztin.app:app --host 127.0.0.1 --port 8000
 ```
 
-Open http://127.0.0.1:8000 and click **Load illustrative demo**. On Visual Studio, open the folder using Python development support and run the same terminal commands. Swagger API reference: http://127.0.0.1:8000/docs. Stop with Ctrl+C.
+Open http://127.0.0.1:8000, click **Sign up free**, save the one-time recovery code, then enter your portal and click **Load demo**. On Visual Studio, open the folder using Python development support and run the same terminal commands. Swagger API reference: http://127.0.0.1:8000/docs. Stop with Ctrl+C.
 
-## Dashboard branding and interface
+## Version 0.3 customer journey
 
-The 0.2 UI uses a distinct navy, gold and cyan enterprise design, with a website summary, provider-specific metrics, source intelligence, a filterable observation table, clear site-selection controls and a guided approval/export workflow.
-
-To place your company logo in the dashboard, open the **Choose company logo** control in the sidebar and select a PNG, JPEG or WebP file up to 2 MB. The app validates and decodes the image, then retains it in this browser's local storage. Reset logo restores the ZTIN mark. The exact uploaded artwork could not be materialized during development, so no image asset is bundled; select your original image locally. No logo is sent to the backend or committed to the public repository.
-
-The live reference website could not be visually inspected due to managed browser restrictions. The design reflects the user's branding and comparable high-level dashboard needs while remaining visually distinct; no competitor interface was copied. Actual visual/browser verification remains pending.
+- Public homepage with feature, workflow, free-plan and FAQ sections.
+- Free local registration, session-based login/logout, recovery-code password reset and authenticated password change.
+- Account-scoped portal, website records, metrics, recommendations, campaign plans, report downloads and activity history.
+- Campaign planning states: planned, in progress, paused, completed and cancelled. Dates are planning metadata; no automatic campaign scheduling or external delivery.
+- First local account is administrator. The admin screen can list and enable or disable other local accounts; administrators cannot disable themselves.
+- Provider connections are visibly unconnected; manual report imports are supported. Domain ownership verification, live OAuth, paid subscriptions and real campaign delivery remain pending.
+- **Data preservation:** version 0.3 uses a new database `data/ztin-v03.db`. Existing `data/ztin.db` remains unchanged. Previous local records are not migrated or assigned silently; create a free account and import your authorized records again.
+- Save the recovery code securely. No email delivery or email verification is configured. Run only on localhost; this is not production authentication or a publicly deployable service.
 
 ## Verify
 
@@ -42,7 +45,8 @@ The default suite exercises core route/business workflow functions without a soc
 
 ## Boundaries and next steps
 
-- Single-user local development only. No authentication, organization isolation, live GA4/Search Console/Ahrefs/Similarweb API credentials, LLM integration, external publisher, synthetic testing worker or cloud deployment yet. Do not expose this server publicly.
+- Local development only. Account-scoped records and sessions are implemented; production identity, organization tenancy, verified ownership, live provider APIs, LLM integration, external publisher, synthetic testing worker, billing and cloud deployment are not yet implemented. Do not expose this server publicly.
 - Imported values are user-supplied observations, not independently verified traffic. Synthetic values are classified separately. Demo data is clearly labelled and cannot be appended to via import.
 - Replace the rule-based evaluator with reviewed typed agent workflows, implement verified ownership and scoped read-only provider adapters, then independently test authorization, staging, publishing and rollback before production.
 - No automated or fabricated audience acquisition, fake search clicks, or analytics manipulation.
+
