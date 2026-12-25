@@ -16,6 +16,87 @@ The expanded design introduces 24 proposed growth capabilities, seven bounded ag
 
 This extension maps real traffic sources to authorized backend workflows, audience choices, website delivery, conversions and measurement. It includes 20 supplementary capability ideas, nine candidate API service boundaries, channel-based measurement and validation gates. Proposed features are not implemented or benchmarked.
 
+### ZTIN — Enterprise Traffic Growth Architecture
+
+```mermaid
+flowchart TD
+ subgraph INPUTS["Authorized intelligence sources"]
+  GSC["Search Console and search demand"]
+  GA["GA4 and conversion reports"]
+  SEO["Keyword and competitor research"]
+  CRM["Consented CRM and campaign insights"]
+  SITE["Verified website inventory and page audits"]
+ end
+ subgraph BACKEND["ZTIN growth backend"]
+  GW["API gateway, IAM and site ownership policy"]
+  ING["Read-only connector jobs and normalized data"]
+  DATA[("Metrics, content graph and evidence store")]
+  ORCH["Durable workflow scheduler and queues"]
+  AI["AI opportunity, SEO, editorial and acquisition agents"]
+  PLAN["Channel plan, target page, budget and evidence"]
+  GATE{"Approval, privacy and quality gate"}
+  DISP["Supported publishing and campaign adapters"]
+ end
+ GSC --> ING
+ GA --> ING
+ SEO --> ING
+ CRM --> ING
+ SITE --> GW
+ GW --> ING
+ GW --> ORCH
+ ING --> DATA
+ DATA --> AI
+ ORCH --> AI
+ AI --> PLAN --> GATE
+ GATE -->|Approved scoped action| DISP
+ GATE -->|Revise or reject| PLAN
+ subgraph CHANNELS["Genuine audience acquisition channels"]
+  ORGANIC["Organic search and local search"]
+  AID["AI discovery and public citations"]
+  SOCIAL["Organic social and communities"]
+  REF["Earned referrals and digital PR"]
+  PAID["Approved paid search, social and display"]
+  EMAIL["Opt-in email and CRM campaigns"]
+  DIRECT["Returning and brand-aware visitors"]
+ end
+ DISP -->|Improve and publish pages| ORGANIC
+ DISP -->|Useful public content| AID
+ DISP -->|Approved posts| SOCIAL
+ DISP -->|Legitimate outreach| REF
+ DISP -->|Approved budget and campaign| PAID
+ DISP -->|Consent-checked campaigns| EMAIL
+ DISP -->|Brand and retention improvements| DIRECT
+ ORGANIC --> VIS["Real audience chooses to visit"]
+ AID --> VIS
+ SOCIAL --> VIS
+ REF --> VIS
+ PAID --> VIS
+ EMAIL --> VIS
+ DIRECT --> VIS
+ VIS --> CDN["DNS, CDN and HTTPS"]
+ CDN --> WEB["Owned websites and landing pages"]
+ WEB --> ENG["Engagement, inquiries and conversions"]
+ ENG --> MEAS["First-party analytics and consent policy"]
+ MEAS --> REC["Attribution, metric provenance and reconciliation"]
+ EXT["Ahrefs and Similarweb estimates"] --> REC
+ REC --> DASH["Growth dashboard and evaluation"]
+ DASH --> DATA
+ QA["Authorized synthetic QA worker"] --> QT["Isolated reliability telemetry"]
+ QT --> DASH
+ classDef input fill:#284f75,color:#fff,stroke:#7da6cc
+ classDef backend fill:#245763,color:#fff,stroke:#80b1bf
+ classDef channel fill:#24684f,color:#fff,stroke:#79ba97
+ classDef safety fill:#674680,color:#fff,stroke:#b9a0d7
+ classDef measure fill:#3d4f66,color:#fff,stroke:#8cabc9
+ class GSC,GA,SEO,CRM,SITE input
+ class GW,ING,DATA,ORCH,AI,PLAN,DISP backend
+ class GATE,QA,QT safety
+ class ORGANIC,AID,SOCIAL,REF,PAID,EMAIL,DIRECT,VIS,WEB,ENG channel
+ class CDN,MEAS,REC,EXT,DASH measure
+```
+
+This proposed architecture connects genuine audience discovery and acquisition channels with the ZTIN backend, owned sites, conversion measurement and continuous optimization. Authorized synthetic QA is reported separately.
+
 ## Executive comparison
 
 Traffic Creator describes configurable browser-simulated website visits for testing and measurement. ZTIN proposes a different, complementary approach: a closed-loop SEO and audience-growth system that discovers genuine search demand, prioritizes improvements, validates content changes and measures outcomes after publication.
@@ -135,3 +216,5 @@ ZTIN is a design proposal, not a verified production system. The comparison desc
 - 2026-12-25 — ZTIN 2.0 agentic growth blueprint uploaded, including architecture diagrams, capability map, data model, measurement and acceptance gates. Implementation, integrations and performance benchmarking remain pending.
 
 - 2026-12-25 — ZTIN 2.1 audience acquisition and traffic-source architecture uploaded; end-to-end flow, backend APIs, channel measurement and validation gates documented.
+
+- 2026-12-25 — Embedded the full ZTIN 2.1 end-to-end traffic growth architecture directly in the README for immediate viewing.
