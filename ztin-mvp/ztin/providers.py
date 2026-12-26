@@ -19,10 +19,13 @@ class PullInput(BaseModel):
     end: date
     credential: SecretStr = Field(min_length=8,max_length=4096)
     authorized: bool
+    daily: bool = False
     @model_validator(mode="after")
     def check(self):
         if self.provider not in {"GA4","Search Console","Ahrefs","Similarweb"} or not self.authorized:
             raise ValueError("Select a provider and confirm authorization and possible API charges")
+        if self.daily and self.provider not in {"GA4","Search Console"}:
+            raise ValueError("Daily reports are available only for Google")
         if self.start>self.end or (self.end-self.start).days>366:
             raise ValueError("Select a date range no longer than 366 days")
         if self.provider=="Ahrefs" and self.start!=self.end:
@@ -61,16 +64,33 @@ def request_report(client,item,website,profile):
         except Exception:
             # Never echo remote response, URL/query containing a key, or authorization header.
             raise HTTPException(502,"Provider request or response validation failed") from None
+    def day_row(raw,compact,seen):
+        if not isinstance(raw,str) or (compact and (len(raw)!=8 or not raw.isascii() or not raw.isdigit())) or (not compact and len(raw)!=10):
+            raise ValueError("Invalid report date")
+        day=date.fromisoformat(raw)
+        if not item.start<=day<=item.end or day in seen:
+            raise ValueError("Invalid or duplicate report date")
+        seen.add(day)
+        return str(day)
     try:
         if item.provider=="GA4":
             property_id=profile.get("ga4_property","")
             if not property_id or not property_id.isascii() or not property_id.isdigit():
                 raise HTTPException(422,"Save your numeric GA4 property ID in Portfolio first")
-            data=request("POST",f"https://analyticsdata.googleapis.com/v1beta/properties/{property_id}:runReport",headers=headers,json={
+            body={
                 "dateRanges":[{"startDate":st,"endDate":en}],"metrics":[{"name":"sessions"}],
                 "dimensionFilter":{"filter":{"fieldName":"hostName","stringFilter":{"matchType":"EXACT","value":host,"caseSensitive":False}}},
-                "limit":"1"})
+                "limit":"367" if item.daily else "1"}
+            if item.daily:body["dimensions"]=[{"name":"date"}]
+            data=request("POST",f"https://analyticsdata.googleapis.com/v1beta/properties/{property_id}:runReport",headers=headers,json=body)
             rows=data.get("rows",[])
+            if item.daily:
+                if int(data.get("rowCount",len(rows)))!=len(rows):raise ValueError("Incomplete daily response")
+                seen=set(); result=[]
+                for row in rows:
+                    day=day_row(row["dimensionValues"][0]["value"],True,seen)
+                    result.append(("sessions","observed",safe_count(row["metricValues"][0]["value"]),day,day,f"GA4 Data API; property {property_id}; hostname {host}; daily report"))
+                return result
             if not rows:return []
             return [("sessions","observed",safe_count(rows[0]["metricValues"][0]["value"]),st,en,f"GA4 Data API; property {property_id}; hostname filter {host}; provider reported")]
         if item.provider=="Search Console":
@@ -79,9 +99,17 @@ def request_report(client,item,website,profile):
                 if prop[10:].lower()!=host.lower(): raise HTTPException(422,"Domain property must exactly match registered hostname")
             elif prop.rstrip("/")!=website.rstrip("/"):
                 raise HTTPException(422,"Save matching Search Console property in Portfolio")
-            data=request("POST","https://www.googleapis.com/webmasters/v3/sites/"+quote(prop,safe="")+"/searchAnalytics/query",
-                headers=headers,json={"startDate":st,"endDate":en,"type":"web","dataState":"final","rowLimit":1})
+            body={"startDate":st,"endDate":en,"type":"web","dataState":"final","rowLimit":367 if item.daily else 1}
+            if item.daily:body["dimensions"]=["date"]
+            data=request("POST","https://www.googleapis.com/webmasters/v3/sites/"+quote(prop,safe="")+"/searchAnalytics/query",headers=headers,json=body)
             rows=data.get("rows",[])
+            if item.daily:
+                seen=set(); result=[]
+                for row in rows:
+                    day=day_row(row["keys"][0],False,seen)
+                    for m in ("clicks","impressions"):
+                        result.append((m,"observed",safe_count(row[m]),day,day,f"Search Console API; {prop[:160]}; final daily web search data"))
+                return result
             if not rows:return []
             return [(m,"observed",safe_count(rows[0][m]),st,en,f"Search Console API; {prop[:160]}; final web search data") for m in ["clicks","impressions"]]
         if item.provider=="Ahrefs":
