@@ -1,6 +1,7 @@
 """Durable opt-in scheduled reports. Operator-configured per-site secrets, no secret persistence."""
 import asyncio
 import os
+import re
 import time
 from datetime import date, timedelta
 from contextlib import suppress
@@ -43,6 +44,25 @@ def configured(site_id,provider):
         return all(os.getenv(p+k) for k in ("CLIENT_ID","CLIENT_SECRET","REFRESH_TOKEN"))
     return bool(os.getenv(p+"API_KEY"))
 
+def credential_source(c,site_id,provider):
+    """Resolve only explicitly allowed, same-account local Google credential sources."""
+    if provider not in {"GA4","Search Console"} or configured(site_id,provider):
+        return site_id
+    target=c.execute("SELECT s.account_id,s.demo,a.disabled FROM sites s JOIN accounts a ON a.id=s.account_id WHERE s.id=?",(site_id,)).fetchone()
+    if not target or target["demo"] or target["disabled"]:
+        return site_id
+    prefix=f"ZTIN_GOOGLE_SHARED_ACCOUNT_{target['account_id']}_"
+    source=os.getenv(prefix+"SOURCE_SITE_ID","").strip()
+    allowed=os.getenv(prefix+"TARGET_SITE_IDS","").strip()
+    if not re.fullmatch(r"[1-9][0-9]{0,9}",source) or not re.fullmatch(r"[1-9][0-9]{0,9}(?:\s*,\s*[1-9][0-9]{0,9})*",allowed):
+        return site_id
+    if str(site_id) not in {x.strip() for x in allowed.split(",")} or int(source)==site_id:
+        return site_id
+    row=c.execute("SELECT id FROM sites WHERE id=? AND account_id=? AND demo=0",(int(source),target["account_id"])).fetchone()
+    if row and configured(row["id"],provider):
+        return row["id"]
+    return site_id
+
 def credential(client,site_id,provider):
     p=prefix(site_id,provider)
     if not configured(site_id,provider):raise HTTPException(503,"Operator credentials not configured")
@@ -83,7 +103,9 @@ def install(app,db,site,log,require_user,now):
         status="failed"
         try:
             with httpx.Client(timeout=20,follow_redirects=False,trust_env=False) as client:
-                token=credential(client,job["site_id"],job["provider"])
+                with db() as c:
+                    source=credential_source(c,job["site_id"],job["provider"])
+                token=credential(client,source,job["provider"])
                 start,end=period(job["provider"])
                 item=PullInput(site_id=job["site_id"],provider=job["provider"],start=start,end=end,credential=token,authorized=True)
                 rows=request_report(client,item,job["url"],profile)
@@ -113,7 +135,8 @@ def install(app,db,site,log,require_user,now):
             url=s["url"]
             p=c.execute("SELECT * FROM site_profiles WHERE site_id=?",(item.site_id,)).fetchone()
             profile=dict(p) if p else {}
-        if not configured(item.site_id,item.provider):
+            source=credential_source(c,item.site_id,item.provider)
+        if not configured(source,item.provider):
             raise HTTPException(503,"Operator must configure per-website Google credentials first")
         key=(item.site_id,item.provider)
         if key in manual_google_inflight:
@@ -122,7 +145,7 @@ def install(app,db,site,log,require_user,now):
         try:
             def pull():
                 with httpx.Client(timeout=20,follow_redirects=False,trust_env=False) as client:
-                    token=credential(client,item.site_id,item.provider)
+                    token=credential(client,source,item.provider)
                     report=PullInput(site_id=item.site_id,provider=item.provider,start=start,end=end,credential=token,authorized=True)
                     return request_report(client,report,url,profile)
             rows=await run_in_threadpool(pull)
@@ -141,10 +164,21 @@ def install(app,db,site,log,require_user,now):
         finally:
             manual_google_inflight.discard(key)
 
+    @app.get("/api/sync/google-status/{site_id}")
+    async def google_status(site_id:int,user_id:int=Depends(require_user)):
+        with db() as c:
+            selected=site(c,site_id,user_id)
+            result=[]
+            for provider in ("GA4","Search Console"):
+                source=credential_source(c,site_id,provider)
+                ready=not selected["demo"] and configured(source,provider)
+                result.append({"provider":provider,"configured":ready,"mode":("shared" if source!=site_id else "direct") if ready else "not configured"})
+            return result
+
     @app.get("/api/sync")
     async def schedules(user_id:int=Depends(require_user)):
         with db() as c:
-            return [{**dict(r),"configured":configured(r["site_id"],r["provider"])} for r in c.execute("SELECT j.* FROM sync_jobs j JOIN sites s ON s.id=j.site_id WHERE s.account_id=? ORDER BY j.id",(user_id,))]
+            return [{**dict(r),"configured":configured(credential_source(c,r["site_id"],r["provider"]),r["provider"])} for r in c.execute("SELECT j.* FROM sync_jobs j JOIN sites s ON s.id=j.site_id WHERE s.account_id=? ORDER BY j.id",(user_id,))]
 
     @app.post("/api/sync")
     async def schedule(item:ScheduleInput,user_id:int=Depends(require_user)):
@@ -152,7 +186,7 @@ def install(app,db,site,log,require_user,now):
             raise HTTPException(422,"Authorize provider use; Similarweb requires a 28-day or longer interval")
         with db() as c:
             if site(c,item.site_id,user_id)["demo"]:raise HTTPException(409,"Demo site cannot sync")
-            if not configured(item.site_id,item.provider):raise HTTPException(503,"Operator must configure per-website provider secrets first")
+            if not configured(credential_source(c,item.site_id,item.provider),item.provider):raise HTTPException(503,"Operator must configure direct or explicitly shared provider secrets first")
             c.execute("INSERT INTO sync_jobs(site_id,provider,interval_hours,next_run) VALUES(?,?,?,?) ON CONFLICT(site_id,provider) DO UPDATE SET interval_hours=excluded.interval_hours,enabled=1,next_run=excluded.next_run",(item.site_id,item.provider,item.interval_hours,int(time.time())))
             log(c,user_id,"sync.scheduled",item.provider)
         return {"enabled":True,"worker_running":os.getenv("ZTIN_SYNC_WORKER")=="1"}
