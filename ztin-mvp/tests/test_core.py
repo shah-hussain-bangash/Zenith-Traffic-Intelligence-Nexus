@@ -15,7 +15,7 @@ import time
 import httpx
 from unittest.mock import patch
 from ztin.providers import PullInput, request_report
-from ztin.advanced import AdvancedInput, ga4_snapshot, validate_window, METRICS, BREAKDOWNS, RealtimeInput, ga4_realtime, seo_snapshot
+from ztin.advanced import AdvancedInput, ga4_snapshot, validate_window, METRICS, BREAKDOWNS, QUALITY_METRICS, QUALITY_GROUPS, RealtimeInput, ga4_realtime, seo_snapshot
 from ztin.security import SecurityPassword, ConfirmMFA, Code, totp
 from ztin.agency import Invite, Join, AgencyPlan, Review
 from ztin.sync import ScheduleInput, StoredGooglePull, google_pull_period, period
@@ -221,13 +221,16 @@ class CoreTest(unittest.TestCase):
                 with self.assertRaises(HTTPException):request_report(client,item,"https://example.org",profile)
 
     def test_advanced_ga4_snapshot_validation(self):
-        rows=[{"metricHeaders":[{"name":m} for m in METRICS],"rowCount":1,"rows":[{"metricValues":[{"value":v} for v in ["12","8","5","20","0.5","180"]]}]}]
+        rows=[{"metricHeaders":[{"name":m} for m in METRICS],"rowCount":1,"rows":[{"metricValues":[{"value":v} for v in ["12","8","5","20","0.5","180","6","0.5"]]}]}]
         for _,dimension in BREAKDOWNS:
             rows.append({"metricHeaders":[{"name":"sessions"}],"dimensionHeaders":[{"name":dimension}],"rowCount":1,"rows":[{"dimensionValues":[{"value":"Fixture"}],"metricValues":[{"value":"12"}]}]})
+        for _,dimension in QUALITY_GROUPS:
+            rows.append({"metricHeaders":[{"name":m} for m in QUALITY_METRICS],"dimensionHeaders":[{"name":dimension}],"rowCount":1,"rows":[{"dimensionValues":[{"value":"Fixture"}],"metricValues":[{"value":v} for v in ["12","6","0.5","0.5","180"]]}]})
+        rows.append(rows[0])
         batches=[]
         def handler(req):
             body=json.loads(req.content)
-            self.assertEqual(len(body["requests"]),5)
+            self.assertEqual(len(body["requests"]),5 if len(batches)<2 else 3)
             self.assertTrue(all(x["dimensionFilter"]["filter"]["stringFilter"]["value"]=="example.org" for x in body["requests"]))
             self.assertTrue(req.url.path.endswith("properties/123:batchRunReports"))
             offset=len(batches)*5;batches.append(body["requests"])
@@ -236,9 +239,12 @@ class CoreTest(unittest.TestCase):
             report=ga4_snapshot(client,"fixture-token","https://example.org",{"ga4_property":"123"},date(2026,1,1),date(2026,1,2))
         self.assertEqual(report["totals"]["activeUsers"],8)
         self.assertEqual(report["breakdowns"]["devices"]["rows"][0]["sessions"],12)
-        self.assertEqual(len(batches),2)
+        self.assertEqual(len(batches),3)
         self.assertEqual([r["dimensions"][0]["name"] for r in batches[1]],["countryId","city","sessionSourceMedium","browser","operatingSystem"])
         self.assertEqual(report["breakdowns"]["country_codes"]["rows"][0]["sessions"],12)
+        self.assertEqual(report['quality']['sources']['rows'][0]['engagedSessions'],6)
+        self.assertEqual(report['comparison']['totals']['bounceRate'],0.5)
+        self.assertEqual(batches[2][-1]['dateRanges'],[{'startDate':'2025-12-30','endDate':'2025-12-31'}])
         self.assertNotIn("fixture-token",str(report))
         with httpx.Client(transport=httpx.MockTransport(lambda r:httpx.Response(200,json={"reports":rows[:1]}))) as client:
             with self.assertRaises(HTTPException):ga4_snapshot(client,"fixture-token","https://example.org",{"ga4_property":"123"},date(2026,1,1),date(2026,1,2))

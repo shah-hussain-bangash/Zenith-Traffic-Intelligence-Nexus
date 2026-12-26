@@ -5,10 +5,12 @@ from fastapi import HTTPException
 from pydantic import BaseModel, Field
 from .providers import safe_count
 
-METRICS=("sessions","activeUsers","newUsers","screenPageViews","engagementRate","userEngagementDuration")
+METRICS=("sessions","activeUsers","newUsers","screenPageViews","engagementRate","userEngagementDuration","engagedSessions","bounceRate")
 BREAKDOWNS=(("channels","sessionDefaultChannelGroup"),("countries","country"),("devices","deviceCategory"),("landing_pages","landingPage"),
             ("country_codes","countryId"),("cities","city"),("sources","sessionSourceMedium"),("browsers","browser"),("operating_systems","operatingSystem"))
 LIMIT=12
+QUALITY_METRICS=("sessions","engagedSessions","engagementRate","bounceRate","userEngagementDuration")
+QUALITY_GROUPS=(("sources","sessionSourceMedium"),("channels","sessionDefaultChannelGroup"))
 
 class AdvancedInput(BaseModel):
     site_id:int=Field(gt=0)
@@ -111,6 +113,13 @@ def ga4_snapshot(client,token,website,profile,start,end):
     for _,dimension in BREAKDOWNS:
         requests.append({**base,"dimensions":[{"name":dimension}],"metrics":[{"name":"sessions"}],
                          "orderBys":[{"metric":{"metricName":"sessions"},"desc":True}],"limit":str(LIMIT)})
+    for _,dimension in QUALITY_GROUPS:
+        requests.append({**base,"dimensions":[{"name":dimension}],"metrics":[{"name":m} for m in QUALITY_METRICS],
+                         "orderBys":[{"metric":{"metricName":"sessions"},"desc":True}],"limit":str(LIMIT)})
+    try:
+        prior_end=start-timedelta(days=1);prior_start=start-timedelta(days=(end-start).days+1)
+    except OverflowError:raise HTTPException(422,"Choose a more recent reporting period") from None
+    requests.append({**base,"dateRanges":[{"startDate":str(prior_start),"endDate":str(prior_end)}],"metrics":[{"name":m} for m in METRICS],"limit":"1"})
     try:
         reports=[]
         # GA4 permits at most five reports per batch. Keep snapshots atomic.
@@ -141,21 +150,28 @@ def ga4_snapshot(client,token,website,profile,start,end):
                 if not rows:return None,limited
                 if count!=1 or len(rows[0]["metricValues"])!=len(metrics):raise ValueError("Invalid totals")
                 values={m:safe_count(v["value"]) for m,v in zip(metrics,rows[0]["metricValues"])}
-                if values["engagementRate"]>1:raise ValueError("Invalid rate")
+                if any(values.get(m,0)>1 for m in ("engagementRate","bounceRate")):raise ValueError("Invalid rate")
                 return values,limited
             segments=[]; seen=set()
             for row in rows:
-                if len(row["dimensionValues"])!=1 or len(row["metricValues"])!=1:raise ValueError("Invalid segment")
+                if len(row["dimensionValues"])!=1 or len(row["metricValues"])!=len(metrics):raise ValueError("Invalid segment")
                 name=row["dimensionValues"][0]["value"]
                 if not isinstance(name,str) or not name or len(name)>1024 or name in seen:raise ValueError("Invalid segment label")
                 seen.add(name)
-                segments.append({"segment":name,"sessions":safe_count(row["metricValues"][0]["value"])})
+                values={m:safe_count(v["value"]) for m,v in zip(metrics,row["metricValues"])}
+                if any(values.get(m,0)>1 for m in ("engagementRate","bounceRate")):raise ValueError("Invalid rate")
+                segments.append({"segment":name,**values})
             return {"rows":segments,"row_count":count,"limited":limited or count>len(rows)},limited
         totals,limited=parse(reports[0],METRICS)
         breakdowns={}
         for (key,dimension),report in zip(BREAKDOWNS,reports[1:]):
             breakdowns[key],_=parse(report,("sessions",),dimension)
+        quality={}
+        for (key,dimension),report in zip(QUALITY_GROUPS,reports[len(BREAKDOWNS)+1:]):
+            quality[key],_=parse(report,QUALITY_METRICS,dimension)
+        previous,previous_limited=parse(reports[-1],METRICS)
         return {"property_id":prop,"hostname":host,"start":str(start),"end":str(end),"totals":totals,
-                "totals_limited":limited,"breakdowns":breakdowns,"source":"GA4 Data API"}
+                "totals_limited":limited,"breakdowns":breakdowns,"quality":quality,
+                "comparison":{"start":str(prior_start),"end":str(prior_end),"totals":previous,"limited":previous_limited},"source":"GA4 Data API"}
     except HTTPException:raise
     except Exception:raise HTTPException(502,"Google advanced report was incomplete or invalid; no snapshot saved") from None

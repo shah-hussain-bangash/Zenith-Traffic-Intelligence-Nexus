@@ -142,7 +142,7 @@ function worldMap(detail){
     const rows=detail.rows,byCode=new Map(rows.map(r=>[r.segment.toUpperCase(),r.sessions])),peak=Math.max(0,...byCode.values());
     const names=new Intl.DisplayNames(["en"],{type:"region",fallback:"code"});
     const countryName=code=>/^[A-Z]{2}$/.test(code)?names.of(code):code;
-    const show=(code,name)=>{const val=byCode.get(code);info.replaceChildren(node("span",name),node("strong",val===undefined?"Not reported":fmt(val)+" sessions"))};
+    const show=(code,name)=>{const val=byCode.get(code);info.replaceChildren(node("span",name),node("strong",val===undefined?"Not reported":fmt(val)+" sessions"));for(const b of list.querySelectorAll("button"))b.setAttribute("aria-pressed",String(b.dataset.country===code))};
     const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("viewBox","0 0 360 145");svg.setAttribute("aria-label","Country sessions; select a reported country to see counts");
     const map=typeof ZTIN_WORLD_MAP!=="undefined"?ZTIN_WORLD_MAP:[];
     for(const [code,name,d] of map){
@@ -154,9 +154,39 @@ function worldMap(detail){
     if(map.length)box.append(svg);else empty(box,"Map geometry unavailable; country counts are shown in the list.");
     if(!rows.length){info.textContent="No country rows returned.";return}
     maximum.textContent=fmt(peak);show(rows[0].segment.toUpperCase(),countryName(rows[0].segment.toUpperCase()));
-    for(const row of rows){const code=row.segment.toUpperCase(),name=countryName(code),button=node("button",undefined,"geo-country");button.type="button";button.append(node("span",name),node("strong",fmt(row.sessions)));button.onclick=()=>show(code,name);list.append(button)}
+    for(const row of rows){const code=row.segment.toUpperCase(),name=countryName(code),button=node("button",undefined,"geo-country secondary");button.type="button";button.dataset.country=code;button.setAttribute("aria-pressed",String(code===rows[0].segment.toUpperCase()));button.append(node("span",name),node("strong",fmt(row.sessions)));button.onclick=()=>show(code,name);list.append(button)}
     list.append(node("p","Showing "+rows.length+" of "+detail.row_count+" returned country rows. Unreported areas are not zero."+(detail.limited?" Provider or top-row limitations apply.":""),"footnote"));
 }
+const qualityValue=(t,key)=>!t?null:key==="avgEngagement"?(t.sessions>0?t.userEngagementDuration/t.sessions:null):key==="viewsPerSession"?(t.sessions>0?t.screenPageViews/t.sessions:null):t[key]??null;
+const qualityFmt=(v,key)=>v===null||!Number.isFinite(v)?"-":key.endsWith("Rate")?fmt(v*100)+"%":key==="avgEngagement"?fmt(v)+" s":fmt(v);
+function qualityRows(report){
+    const box=q("qualityRows"),detail=report?.quality?.[q("qualityGroup").value];
+    if(!detail||!detail.rows.length){empty(box,detail?"No segment rows returned.":"Retrieve a new audience report for acquisition quality.");return}
+    const table=node("table",undefined,"quality-table"),thead=node("thead"),head=node("tr");
+    for(const label of ["Segment","Sessions","Engaged","Engagement","Bounce","Avg. engagement"])head.append(node("th",label));thead.append(head);table.append(thead);
+    const body=node("tbody");for(const row of detail.rows){const tr=node("tr"),label=node("td",row.segment);label.title=row.segment;tr.append(label);for(const key of ["sessions","engagedSessions","engagementRate","bounceRate","avgEngagement"]){const cell=node("td"),v=qualityValue(row,key);cell.append(node("span",qualityFmt(v,key)));if(key==="engagementRate"&&row.sessions>0&&v!==null){const track=node("div",undefined,"quality-meter"),fill=node("i");fill.style.width=(100*v)+"%";track.append(fill);cell.append(track)}tr.append(cell)}body.append(tr)}table.append(body);
+    box.replaceChildren(table,node("p","Showing "+detail.rows.length+" of "+detail.row_count+" reported rows. Segments may overlap; do not sum their sessions to infer total visitors."+(detail.limited?" Google reported limitations or the row cap applies.":""),"footnote"));
+}
+function renderQuality(report){
+    const kpis=q("qualityKpis"),compare=q("qualityComparison"),signals=q("qualitySignals"),period=q("qualityPeriod"),t=report?.totals;
+    kpis.replaceChildren();period.textContent="";
+    if(!t||!report.quality){empty(compare,"Retrieve a new audience report to compare periods.");empty(signals,"No quality report available yet.");qualityRows(null);return}
+    for(const [key,label,color] of [["engagedSessions","Engaged sessions","teal"],["bounceRate","Bounce rate","gold"],["viewsPerSession","Views / session","blue"],["avgEngagement","Engagement / session","teal"]]){const card=node("article",undefined,"analytics-kpi "+color);card.append(node("span",label),node("strong",qualityFmt(qualityValue(t,key),key)),node("small",report.start+" - "+report.end));kpis.append(card)}
+    const prev=report.comparison;period.textContent=prev?report.start+" - "+report.end+" vs "+prev.start+" - "+prev.end:"Previous period unavailable";
+    compare.replaceChildren();
+    for(const [key,label] of [["sessions","Sessions"],["activeUsers","Active users"],["engagementRate","Engagement rate"],["bounceRate","Bounce rate"],["avgEngagement","Avg. engagement"]]){
+        const a=qualityValue(t,key),b=qualityValue(prev?.totals,key),row=node("div",undefined,"quality-compare-row"),left=node("div");left.append(node("span",label),node("small","Previous: "+qualityFmt(b,key)));const right=node("div");right.append(node("strong",qualityFmt(a,key)));
+        if(a!==null&&b!==null&&!report.totals_limited&&!prev?.limited){const rate=key.endsWith("Rate"),delta=rate?(a-b)*100:b>0?(a-b)/b*100:null;right.append(node("small",delta===null?"No baseline":(delta>0?"+":"")+fmt(delta)+(rate?" pp":"%"),"quality-delta"))}else right.append(node("small","No comparable baseline"));row.append(left,right);compare.append(row)
+    }
+    signals.replaceChildren();
+    const add=(label,description,kind)=>{const item=node("div",undefined,"quality-signal "+kind);item.append(node("strong",label),node("p",description));signals.append(item)};
+    if(report.totals_limited)add("Reporting limitations","Google has flagged limitations for these totals. Verify data coverage before interpreting results.","muted");
+    else if(t.sessions<20)add("Small sample",fmt(t.sessions)+" sessions. Avoid conclusions about audience quality until more data is available.","muted");
+    else{if(t.engagementRate<0.2)add("Review low engagement","Engagement below 20% in a report with at least 20 sessions. Review landing pages and acquisition sources.","review");if(qualityValue(t,"avgEngagement")<5)add("Review short engagement","Under 5 seconds of average engagement per session with at least 20 sessions. Check tracking, page performance and acquisition sources.","review");if(!signals.children.length)add("No configured threshold triggered","This does not establish that visits are human or high quality.","muted")}
+    add("Interpretation","ZTIN review thresholds: 20 sessions minimum; engagement below 20%; average engagement under 5 seconds. These are local heuristics, not Google fraud benchmarks.","muted");
+    qualityRows(report);
+}
+q("qualityGroup").onchange=()=>qualityRows(snapshot);
 function renderAdvanced(report){
     snapshot=report;
     q("advancedExport").disabled=!report;
@@ -164,6 +194,7 @@ function renderAdvanced(report){
         q("advancedKpis").replaceChildren();
         for(const id of ["advancedDevices",...groups.map(g=>g[1])])empty(q(id),"Retrieve an audience report to populate this chart.");
         worldMap(null);
+        renderQuality(null);
         return;
     }
     q("advancedKpis").replaceChildren(...kpis.map(([m,label,desc,color])=>{
@@ -173,6 +204,7 @@ function renderAdvanced(report){
     for(const [key,id] of groups)bars(q(id),key.replaceAll("_"," "),report.breakdowns[key]);
     devices(report.breakdowns.devices);
     worldMap(report.breakdowns.country_codes);
+    renderQuality(report);
 }
 function show(data){renderAdvanced(data.report);q("advancedStatus").textContent=data.report?"GA4 · "+data.report.start+" to "+data.report.end+" · "+data.report.hostname+(data.report.totals_limited?" · Google reported data limitations.":""):"No audience report saved for this website."}
 async function loadAdvanced(){
@@ -186,7 +218,7 @@ async function loadAdvanced(){
 form.onsubmit=safe(async e=>{
     e.preventDefault();if(!current||current.demo)throw Error("Select a registered website");
     const id=current.id,request=++revision,button=form.querySelector("button"),body=Object.fromEntries(new FormData(form));body.site_id=id;body.authorized=form.elements.authorized.checked;
-    button.disabled=true;q("advancedStatus").textContent="Retrieving ten read-only GA4 reports in two batches...";
+    button.disabled=true;q("advancedStatus").textContent="Retrieving 13 read-only GA4 reports in three batches...";
     try{const data=await api("/api/sync/advanced",body);if(request===revision&&current?.id===id){show(data);notice("Audience report retrieved and saved.")}}
     catch(error){if(request===revision&&current?.id===id)q("advancedStatus").textContent=error.message;throw error}
     finally{if(request===revision)button.disabled=!current||Boolean(current.demo)}
@@ -195,8 +227,11 @@ q("advancedExport").onclick=()=>{
     if(!snapshot)return;
     const r=snapshot,rows=[["source","property_id","hostname","start","end","report","label","value","unit"]];
     const line=(group,label,value,unit)=>[r.source,r.property_id,r.hostname,r.start,r.end,group,label,value,unit];
-    if(r.totals)for(const [metric,v] of Object.entries(r.totals))rows.push(line("overview",metric,v,metric==="engagementRate"?"ratio":metric==="userEngagementDuration"?"seconds":"count"));
+    const unit=m=>m.endsWith("Rate")?"ratio":m==="userEngagementDuration"?"seconds":"count";
+    if(r.totals)for(const [metric,v] of Object.entries(r.totals))rows.push(line("overview",metric,v,unit(metric)));
     for(const [key,detail] of Object.entries(r.breakdowns))for(const row of detail.rows)rows.push(line(key,row.segment,row.sessions,"sessions"));
+    for(const [key,detail] of Object.entries(r.quality||{}))for(const row of detail.rows)for(const [metric,v] of Object.entries(row))if(metric!=="segment")rows.push(line("quality_"+key+"_"+metric,row.segment,v,unit(metric)));
+    if(r.comparison?.totals)for(const [metric,v] of Object.entries(r.comparison.totals))rows.push([r.source,r.property_id,r.hostname,r.comparison.start,r.comparison.end,"prior_overview",metric,v,unit(metric)]);
     function csvCell(v){let x=String(v??"");if(/^[\s]*[=+@-]/.test(x))x="'"+x;return '"'+x.replaceAll('"','""')+'"'}
     const blob=new Blob([rows.map(row=>row.map(csvCell).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"});
     const link=node("a"),url=URL.createObjectURL(blob);link.href=url;link.download="ztin-ga4-audience-"+r.start+"-"+r.end+".csv";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
