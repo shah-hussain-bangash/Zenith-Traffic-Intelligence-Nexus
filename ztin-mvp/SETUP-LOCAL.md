@@ -44,6 +44,10 @@ docker compose -f compose.yaml -f compose.ztin-network.yaml up -d --force-recrea
 ```
 Select the website and enable GA4 / Search Console in Scheduled analytics. Confirm job status and the imported observations; a token exchange alone does not prove property/report access. Do not publish configuration or credentials. The helper is tested with offline mocks; a live callback and report pull need operator verification.
 
+### On-demand historical Google reports
+
+With local Google credentials configured, open Scheduled analytics, select the website and use Google report retrieval. Choose GA4 or Search Console, authorize the request and click Sync now for the latest scheduled day, or choose a start and end date and click Import historical report. The result reports new observations, existing duplicate periods, or an empty provider response. Historical windows are aggregate reports (not daily series); do not add overlapping windows. Existing records and scheduled settings remain unchanged. The server uses only the selected site's configured credentials.
+
 ### Ahrefs and Similarweb
 1. Obtain authorized API access from the corresponding account. API availability and charges depend on subscription and quotas.
 2. For manual pulls, use Connections and the authorized API key. Ahrefs accepts one snapshot date and reports estimated monthly organic visits; Similarweb requires complete calendar months and reports worldwide monthly estimates.
