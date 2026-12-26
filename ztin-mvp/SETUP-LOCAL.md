@@ -102,3 +102,6 @@ Local growth workflows work without an AI key. Optional AI mode uses OpenAI Resp
 
 ### Realtime visitor intelligence
 In Analytics, authorize the property-wide realtime report and select Retrieve real-time report. The 30-minute window includes every website or app tracked by the selected GA4 property (realtime cannot filter hostname). Optional five-minute refresh runs only while Analytics is visible; it stops on navigation, website change, authorization removal or error. Requests are throttled to one per minute per website in the local process. Three read-only requests return totals, top country/city rows and minute event counts; missing rows are not invented. Realtime results are transient and not mixed with historical observations.
+
+### Organic search intelligence
+Select a registered website with a matching authorized Search Console property. In Analytics, choose up to 91 days ending at least three days ago, authorize the read-only request, and select Retrieve SEO report. The cards use property totals from final web search data; the charts show up to 20 query and page rows returned by Google, not exhaustive rankings. Switch between clicks and impressions. These reports are transient and do not modify observations, GA4, or the website. Empty responses are shown as missing, not fabricated data.

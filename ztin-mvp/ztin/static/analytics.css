@@ -81,3 +81,10 @@
 .realtime-bar.missing{height:3px;background:transparent;border-bottom:1px dashed var(--muted)}
 .realtime-minute small{height:18px;font-size:9px;white-space:nowrap;color:var(--muted);padding-top:4px}
 @media(max-width:700px){.realtime-panel{padding:14px}.realtime-form{align-items:flex-start;flex-direction:column}}
+.seo-panel{margin:16px 0;padding:20px}.seo-panel h3{margin:0 0 5px}
+.seo-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:16px 0}.seo-kpis:empty{display:none}.seo-kpis .analytics-kpi{padding:14px}.seo-kpis .analytics-kpi>strong{font-size:29px}
+.seo-toolbar{display:flex;justify-content:flex-end;margin:12px 0}.seo-toolbar label{font-size:12px;min-width:175px}
+.seo-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.seo-chart{padding:16px;border:1px solid var(--line);border-radius:12px;min-width:0}.seo-chart h4{font-size:15px;margin:0 0 10px}
+.seo-row{padding:10px 0;border-bottom:1px solid var(--line)}.seo-row:last-child{border-bottom:0}.seo-row-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;font-size:12px;color:var(--text)}
+.seo-row-head span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.seo-row-head strong{flex-shrink:0}.seo-row-details{display:block;color:var(--muted);font-size:11px;margin-top:7px}
+@media(max-width:1050px){.seo-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:700px){.seo-grid,.seo-kpis{grid-template-columns:1fr}.seo-panel{padding:14px}}

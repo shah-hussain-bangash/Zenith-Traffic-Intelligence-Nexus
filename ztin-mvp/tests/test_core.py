@@ -15,7 +15,7 @@ import time
 import httpx
 from unittest.mock import patch
 from ztin.providers import PullInput, request_report
-from ztin.advanced import AdvancedInput, ga4_snapshot, validate_window, METRICS, BREAKDOWNS, RealtimeInput, ga4_realtime
+from ztin.advanced import AdvancedInput, ga4_snapshot, validate_window, METRICS, BREAKDOWNS, RealtimeInput, ga4_realtime, seo_snapshot
 from ztin.security import SecurityPassword, ConfirmMFA, Code, totp
 from ztin.agency import Invite, Join, AgencyPlan, Review
 from ztin.sync import ScheduleInput, StoredGooglePull, google_pull_period, period
@@ -389,6 +389,37 @@ class CoreTest(unittest.TestCase):
             self.assertEqual(self.call('realtime_pull',item,1)['report']['scope'],'property')
             with self.assertRaises(HTTPException) as throttle:self.call('realtime_pull',item,1)
             self.assertEqual(throttle.exception.status_code,429)
+        self.assertEqual(self.call('metrics',s['id'],1),[])
+
+    def test_seo_provider(self):
+        calls=[]
+        def handler(request):
+            body=json.loads(request.content);calls.append(body)
+            self.assertIn('/sites/https%3A%2F%2Fseo.example.org%2F/searchAnalytics/query',str(request.url))
+            self.assertEqual(request.headers['Authorization'],'Bearer fixture')
+            self.assertEqual(body['dataState'],'final');self.assertEqual(body['type'],'web')
+            dim=body.get('dimensions',[])
+            keys=['investment'] if dim==['query'] else ['https://seo.example.org/'] if dim==['page'] else []
+            return httpx.Response(200,json={'rows':[{'keys':keys,'clicks':2,'impressions':20,'ctr':0.1,'position':5.5}]})
+        profile={'search_property':'https://seo.example.org/'}
+        with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+            report=seo_snapshot(client,'fixture','https://seo.example.org',profile,date(2026,1,1),date(2026,1,2))
+            self.assertEqual(report['totals']['clicks'],2);self.assertEqual(report['queries'][0]['label'],'investment')
+            self.assertEqual(report['pages'][0]['position'],5.5);self.assertEqual(len(calls),3)
+            with self.assertRaises(HTTPException):seo_snapshot(client,'fixture','https://other.example.org',profile,date(2026,1,1),date(2026,1,2))
+        with httpx.Client(transport=httpx.MockTransport(lambda r:httpx.Response(200,json={'rows':[{'clicks':3,'impressions':2,'ctr':1.5,'position':1}]}))) as client:
+            with self.assertRaises(HTTPException):seo_snapshot(client,'fixture','https://seo.example.org',profile,date(2026,1,1),date(2026,1,2))
+
+    def test_seo_authorization_and_isolation(self):
+        s=self.call('register',SiteInput(name='SEO',url='https://seo.example.org'),1)
+        self.call('signup',Registration(name='Other',email='other@example.org',password='long-password-123'))
+        async def inline(fn,*args):return fn(*args)
+        def item(authorized):return AdvancedInput(site_id=s['id'],authorized=authorized,start='2026-01-01',end='2026-01-02')
+        with patch('ztin.sync.validate_window'),patch('ztin.sync.period',return_value=(date(2026,1,1),date(2026,1,3))),patch('ztin.sync.configured',return_value=True),patch('ztin.sync.credential',return_value='fixture'),patch('ztin.sync.seo_snapshot',return_value={'source':'Search Console API'}) as pull,patch('ztin.sync.run_in_threadpool',inline):
+            with self.assertRaises(HTTPException):self.call('seo_pull',item(True),2)
+            pull.assert_not_called()
+            self.assertEqual(self.call('seo_pull',item(True),1)['report']['source'],'Search Console API')
+        with self.assertRaises(HTTPException):self.call('seo_pull',item(False),1)
         self.assertEqual(self.call('metrics',s['id'],1),[])
 
     def test_sync_opt_in_and_periods(self):

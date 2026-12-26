@@ -226,3 +226,34 @@ document.addEventListener("ztin-sites-updated",reset);
 window.addEventListener("hashchange",()=>{if(location.hash!=="#measurement"){stop();revision++;busy=false;clear();state("Not retrieved");q("realtimeStatus").textContent="Live reporting stopped.";button.disabled=!current||Boolean(current.demo)}else reset()});
 reset();
 })();
+(()=> {
+"use strict";
+const q=id=>document.getElementById(id),el=(tag,text,cls)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x};
+const form=q("seoForm"),button=form.querySelector("button"),fmt=v=>Number(v).toLocaleString(undefined,{maximumFractionDigits:2});
+let report=null,selected=undefined,revision=0;
+const date=offset=>{const t=new Date();t.setDate(t.getDate()+offset);return [t.getFullYear(),String(t.getMonth()+1).padStart(2,"0"),String(t.getDate()).padStart(2,"0")].join("-")};
+form.elements.start.value=date(-30);form.elements.end.value=date(-3);
+function chart(box,rows){
+    box.replaceChildren();if(!rows.length){box.append(el("p","No rows returned for this period.","analytics-empty"));return}
+    const metric=q("seoMetric").value,max=Math.max(1,...rows.map(r=>r[metric]));
+    for(const r of rows){const item=el("div",undefined,"seo-row"),head=el("div",undefined,"seo-row-head"),label=el("span",r.label),track=el("div",undefined,"analytics-hbar-track"),fill=el("span",undefined,"analytics-fill teal");label.title=r.label;head.append(label,el("strong",fmt(r[metric])));fill.style.width=(r[metric]/max*100)+"%";track.append(fill);item.append(head,track,el("small",fmt(r.clicks)+" clicks · "+fmt(r.impressions)+" impressions · CTR "+(r.impressions?fmt(r.ctr*100)+"%":"—")+" · Avg. position "+(r.impressions?fmt(r.position):"—"),"seo-row-details"));box.append(item)}
+}
+function paint(){
+    if(!report){q("seoKpis").replaceChildren();q("seoQueries").textContent="Retrieve a Search Console report.";q("seoPages").textContent="Retrieve a Search Console report.";return}
+    const t=report.totals;q("seoKpis").replaceChildren(...[["clicks","Search clicks","blue"],["impressions","Impressions","teal"],["ctr","Click-through rate","gold"],["position","Average position","blue"]].map(([m,label,color])=>{
+        const card=el("article",undefined,"analytics-kpi "+color),value=t&&(m!=="ctr"&&m!=="position"||t.impressions>0)?fmt(t[m]*(m==="ctr"?100:1))+(m==="ctr"?"%":""):"—";card.append(el("span",label),el("strong",value),el("small",report.start+" – "+report.end));return card
+    }));
+    chart(q("seoQueries"),report.queries);chart(q("seoPages"),report.pages);
+}
+function reset(){const id=current?.id??null;if(id===selected)return;selected=id;revision++;report=null;form.elements.authorized.checked=false;button.disabled=!id||Boolean(current?.demo);q("seoStatus").textContent=id&&!current.demo?"No search report retrieved yet.":"Select a registered website.";paint()}
+q("seoMetric").onchange=paint;
+form.onsubmit=async e=>{
+    e.preventDefault();if(!current||current.demo)return;const id=current.id,rev=++revision;
+    button.disabled=true;report=null;paint();q("seoStatus").textContent="Retrieving final web search totals, queries and pages...";
+    try{const data=await api("/api/sync/seo",{site_id:id,start:form.elements.start.value,end:form.elements.end.value,authorized:form.elements.authorized.checked});if(rev!==revision||current?.id!==id)return;
+        report=data.report;paint();q("seoStatus").textContent=report.property+" | "+report.start+" to "+report.end+" | Retrieved "+new Date(data.retrieved).toLocaleString()+(report.totals?"":" | No total row returned.")
+    }catch(err){if(rev===revision&&current?.id===id)q("seoStatus").textContent=err.message}
+    finally{if(rev===revision)button.disabled=!current||Boolean(current.demo)}
+};
+document.addEventListener("ztin-sites-updated",reset);reset();
+})();

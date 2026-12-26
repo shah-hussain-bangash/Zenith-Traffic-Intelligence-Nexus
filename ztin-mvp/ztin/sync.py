@@ -11,7 +11,7 @@ from fastapi import Depends, HTTPException
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 from .providers import PullInput, request_report
-from .advanced import AdvancedInput, validate_window, ga4_snapshot, RealtimeInput, ga4_realtime
+from .advanced import AdvancedInput, validate_window, ga4_snapshot, RealtimeInput, ga4_realtime, seo_snapshot
 
 PROVIDERS={"GA4":"GA4","Search Console":"GSC","Ahrefs":"AHREFS","Similarweb":"SIMILARWEB"}
 class ScheduleInput(BaseModel):
@@ -207,6 +207,34 @@ def install(app,db,site,log,require_user,now):
             return {"report":report,"created":created}
         finally:
             manual_google_inflight.discard(key)
+
+    @app.post("/api/sync/seo")
+    async def seo_pull(item:AdvancedInput,user_id:int=Depends(require_user)):
+        validate_window(item)
+        if item.end>period("Search Console")[1]:raise HTTPException(422,"Choose an end date at least three days ago for final search data")
+        with db() as c:
+            selected=site(c,item.site_id,user_id)
+            if selected["demo"]:raise HTTPException(409,"Demo websites cannot request Google data")
+            p=c.execute("SELECT * FROM site_profiles WHERE site_id=?",(item.site_id,)).fetchone()
+            profile=dict(p) if p else {}
+            source=credential_source(c,item.site_id,"Search Console")
+        if not configured(source,"Search Console"):raise HTTPException(503,"Configure Search Console credentials for this website first")
+        key=(item.site_id,"Search Console")
+        if key in manual_google_inflight:raise HTTPException(409,"A Search Console report is already running")
+        manual_google_inflight.add(key)
+        try:
+            def pull():
+                with httpx.Client(timeout=20,follow_redirects=False,trust_env=False) as client:
+                    return seo_snapshot(client,credential(client,source,"Search Console"),selected["url"],profile,item.start,item.end)
+            report=await run_in_threadpool(pull)
+            with db() as c:
+                current=site(c,item.site_id,user_id)
+                p=c.execute("SELECT * FROM site_profiles WHERE site_id=?",(item.site_id,)).fetchone()
+                active=c.execute("SELECT disabled FROM accounts WHERE id=?",(user_id,)).fetchone()
+                if current["demo"] or current["url"]!=selected["url"] or (dict(p) if p else {})!=profile or not active or active["disabled"]:raise HTTPException(409,"Website configuration changed; retry after checking settings")
+                log(c,user_id,"analytics.seo","Search Console SEO report retrieved")
+            return {"report":report,"retrieved":now()}
+        finally:manual_google_inflight.discard(key)
 
     realtime_last={}
 

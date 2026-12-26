@@ -1,6 +1,6 @@
 """Bounded read-only GA4 performance snapshot; never persist OAuth credentials."""
 from datetime import date, timedelta
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, quote
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 from .providers import safe_count
@@ -18,6 +18,38 @@ class AdvancedInput(BaseModel):
 class RealtimeInput(BaseModel):
     site_id:int=Field(gt=0)
     authorized:bool
+
+def seo_snapshot(client,token,website,profile,start,end):
+    """Final web search data, with property totals and separate top query/page rows."""
+    host=urlsplit(website).hostname
+    prop=profile.get("search_property", "")
+    if not host or not prop or (prop.startswith("sc-domain:") and prop[10:].lower()!=host.lower()) or (not prop.startswith("sc-domain:") and prop.rstrip("/")!=website.rstrip("/")):
+        raise HTTPException(422,"Save a matching Search Console property first")
+    def read(dimension=None):
+        body={"startDate":str(start),"endDate":str(end),"type":"web","dataState":"final","rowLimit":20 if dimension else 1}
+        if dimension:body["dimensions"]=[dimension]
+        response=client.post("https://www.googleapis.com/webmasters/v3/sites/"+quote(prop,safe="")+"/searchAnalytics/query",headers={"Authorization":"Bearer "+token},json=body)
+        if response.status_code in (401,403):raise HTTPException(403,"Search Console denied access; verify property and permissions")
+        if response.status_code==429:raise HTTPException(429,"Search Console quota exceeded")
+        if not response.is_success:raise HTTPException(502,"Search Console report failed ("+str(response.status_code)+")")
+        rows=response.json().get("rows",[])
+        if not isinstance(rows,list) or len(rows)>body["rowLimit"]:raise ValueError("Unexpected row count")
+        parsed=[];seen=set()
+        for row in rows:
+            keys=row.get("keys",[])
+            if len(keys)!=(1 if dimension else 0):raise ValueError("Unexpected dimension")
+            label=keys[0] if dimension else "Property total"
+            if not isinstance(label,str) or not label or len(label)>4096 or label in seen:raise ValueError("Invalid row")
+            seen.add(label)
+            values={m:safe_count(row[m]) for m in ("clicks","impressions","ctr","position")}
+            if values["ctr"]>1 or values["clicks"]>values["impressions"]:raise ValueError("Invalid search metrics")
+            parsed.append({"label":label,**values})
+        return parsed
+    try:
+        totals=read();queries=read("query");pages=read("page")
+        return {"property":prop,"start":str(start),"end":str(end),"source":"Search Console API","totals":totals[0] if totals else None,"queries":queries,"pages":pages,"limit":20}
+    except HTTPException:raise
+    except Exception:raise HTTPException(502,"Search Console SEO response was incomplete or invalid") from None
 
 def ga4_realtime(client,token,profile):
     """Property-wide only: the realtime API does not support hostName filtering."""
