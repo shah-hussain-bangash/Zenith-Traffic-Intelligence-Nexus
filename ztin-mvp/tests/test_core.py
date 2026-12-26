@@ -249,6 +249,41 @@ class CoreTest(unittest.TestCase):
             with self.assertRaises(HTTPException) as missing:self.call("stored_google_pull",item,1)
             self.assertEqual(missing.exception.status_code,503)
 
+    def test_shared_google_credentials_are_allowlisted_and_account_scoped(self):
+        source=self.call("register",SiteInput(name="Source",url="https://source.example.org"),1)
+        target=self.call("register",SiteInput(name="Target",url="https://target.example.org"),1)
+        unlisted=self.call("register",SiteInput(name="Unlisted",url="https://unlisted.example.org"),1)
+        self.call("signup",Registration(name="Other",email="other@example.org",password="long-password-123"))
+        other=self.call("register",SiteInput(name="Other",url="https://other.example.org"),2)
+        cfg={"ZTIN_GOOGLE_SHARED_ACCOUNT_1_SOURCE_SITE_ID":str(source["id"]),
+             "ZTIN_GOOGLE_SHARED_ACCOUNT_1_TARGET_SITE_IDS":f"{target['id']},{other['id']}",
+             "ZTIN_GOOGLE_SHARED_ACCOUNT_2_SOURCE_SITE_ID":str(source["id"]),
+             "ZTIN_GOOGLE_SHARED_ACCOUNT_2_TARGET_SITE_IDS":str(other["id"])}
+        for provider in ("GA4","GSC"):
+            for key in ("CLIENT_ID","CLIENT_SECRET","REFRESH_TOKEN"):
+                cfg[f"ZTIN_SITE_{source['id']}_{provider}_{key}"]="fixture"
+        async def inline(fn,*args):return fn(*args)
+        with patch.dict(os.environ,cfg,clear=True):
+            self.assertEqual(self.call("google_status",source["id"],1)[0]["mode"],"direct")
+            self.assertEqual(self.call("google_status",target["id"],1)[0]["mode"],"shared")
+            self.assertFalse(self.call("google_status",unlisted["id"],1)[0]["configured"])
+            self.assertFalse(self.call("google_status",other["id"],2)[0]["configured"])
+            with self.assertRaises(HTTPException):self.call("google_status",source["id"],2)
+            self.call("schedule",ScheduleInput(site_id=target["id"],provider="GA4",interval_hours=24,authorized=True),1)
+            self.assertTrue(self.call("schedules",1)[0]["configured"])
+            record=[("sessions","observed",4,"2026-01-01","2026-01-02","Mock")]
+            with patch("ztin.sync.httpx.Client"),patch("ztin.sync.credential",return_value="fixture-token") as token,patch("ztin.sync.request_report",return_value=record) as report,patch("ztin.sync.run_in_threadpool",inline):
+                self.call("stored_google_pull",StoredGooglePull(site_id=target["id"],provider="GA4",authorized=True,start="2026-01-01",end="2026-01-02"),1)
+                self.assertEqual(token.call_args.args[1],source["id"])
+                self.assertEqual(report.call_args.args[2],"https://target.example.org")
+                self.assertTrue(self.app.state.sync_tick())
+                self.assertEqual(token.call_args.args[1],source["id"])
+                self.assertEqual(self.call("metrics",target["id"],1)[0]["value"],4)
+                self.assertEqual(self.call("metrics",source["id"],1),[])
+            self.assertFalse(self.call("google_status",target["id"],1)[0]["mode"]=="direct")
+            with patch.dict(os.environ,{"ZTIN_GOOGLE_SHARED_ACCOUNT_1_TARGET_SITE_IDS":""}):
+                self.assertFalse(self.call("google_status",target["id"],1)[0]["configured"])
+
     def test_stored_google_pull_dates(self):
         today=date(2026,12,26)
         def item(**values):
