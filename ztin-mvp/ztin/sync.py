@@ -2,6 +2,7 @@
 import asyncio
 import os
 import re
+import json
 import time
 from datetime import date, timedelta
 from contextlib import suppress
@@ -10,6 +11,7 @@ from fastapi import Depends, HTTPException
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 from .providers import PullInput, request_report
+from .advanced import AdvancedInput, validate_window, ga4_snapshot
 
 PROVIDERS={"GA4":"GA4","Search Console":"GSC","Ahrefs":"AHREFS","Similarweb":"SIMILARWEB"}
 class ScheduleInput(BaseModel):
@@ -90,6 +92,7 @@ def install(app,db,site,log,require_user,now):
     with db() as c:
         c.executescript("""
         CREATE TABLE IF NOT EXISTS sync_jobs(id INTEGER PRIMARY KEY,site_id INTEGER NOT NULL REFERENCES sites(id),provider TEXT NOT NULL,interval_hours INTEGER NOT NULL,enabled INTEGER NOT NULL DEFAULT 1,next_run INTEGER NOT NULL,last_status TEXT NOT NULL DEFAULT 'pending',last_run TEXT,lease_until INTEGER NOT NULL DEFAULT 0,UNIQUE(site_id,provider));
+        CREATE TABLE IF NOT EXISTS advanced_ga4_reports(id INTEGER PRIMARY KEY,site_id INTEGER NOT NULL REFERENCES sites(id),start TEXT NOT NULL,end TEXT NOT NULL,payload TEXT NOT NULL,created TEXT NOT NULL,UNIQUE(site_id,start,end));
         """)
     def process_one():
         stamp=int(time.time())
@@ -162,6 +165,46 @@ def install(app,db,site,log,require_user,now):
                 c.execute("INSERT INTO provider_pulls(site_id,provider,imported,created) VALUES(?,?,?,?)",(item.site_id,item.provider,added,now()))
                 log(c,user_id,"sync.manual",f"{item.provider}: {added} observations")
             return {"provider":item.provider,"start":str(start),"end":str(end),"imported":added,"duplicates":len(rows)-added,"returned":len(rows)}
+        finally:
+            manual_google_inflight.discard(key)
+
+    @app.get("/api/sync/advanced/{site_id}")
+    async def advanced_latest(site_id:int,user_id:int=Depends(require_user)):
+        with db() as c:
+            selected=site(c,site_id,user_id)
+            if selected["demo"]:return {"report":None}
+            row=c.execute("SELECT payload,created FROM advanced_ga4_reports WHERE site_id=? ORDER BY created DESC,id DESC LIMIT 1",(site_id,)).fetchone()
+            return {"report":json.loads(row["payload"]) if row else None,"created":row["created"] if row else None}
+
+    @app.post("/api/sync/advanced")
+    async def advanced_pull(item:AdvancedInput,user_id:int=Depends(require_user)):
+        validate_window(item)
+        with db() as c:
+            selected=site(c,item.site_id,user_id)
+            if selected["demo"]:raise HTTPException(409,"Demo websites cannot request Google data")
+            url=selected["url"]
+            p=c.execute("SELECT * FROM site_profiles WHERE site_id=?",(item.site_id,)).fetchone()
+            profile=dict(p) if p else {}
+            source=credential_source(c,item.site_id,"GA4")
+        if not configured(source,"GA4"):raise HTTPException(503,"Configure Google credentials for this website first")
+        key=(item.site_id,"GA4")
+        if key in manual_google_inflight:raise HTTPException(409,"A GA4 report is already running")
+        manual_google_inflight.add(key)
+        try:
+            def pull():
+                with httpx.Client(timeout=25,follow_redirects=False,trust_env=False) as client:
+                    return ga4_snapshot(client,credential(client,source,"GA4"),url,profile,item.start,item.end)
+            report=await run_in_threadpool(pull)
+            with db() as c:
+                selected=site(c,item.site_id,user_id)
+                p=c.execute("SELECT * FROM site_profiles WHERE site_id=?",(item.site_id,)).fetchone()
+                active=c.execute("SELECT disabled FROM accounts WHERE id=?",(user_id,)).fetchone()
+                if selected["demo"] or selected["url"]!=url or (dict(p) if p else {})!=profile or not active or active["disabled"]:
+                    raise HTTPException(409,"Website configuration changed; retry after checking settings")
+                created=now()
+                c.execute("INSERT INTO advanced_ga4_reports(site_id,start,end,payload,created) VALUES(?,?,?,?,?) ON CONFLICT(site_id,start,end) DO UPDATE SET payload=excluded.payload,created=excluded.created",(item.site_id,str(item.start),str(item.end),json.dumps(report),created))
+                log(c,user_id,"analytics.advanced","GA4 performance snapshot retrieved")
+            return {"report":report,"created":created}
         finally:
             manual_google_inflight.discard(key)
 
