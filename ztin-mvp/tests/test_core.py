@@ -188,6 +188,24 @@ class CoreTest(unittest.TestCase):
             with self.assertRaises(HTTPException) as exc:request_report(client,item,"https://example.org",{})
             self.assertEqual(exc.exception.status_code,403)
 
+    def test_daily_google_reports_preserve_gaps_and_reject_bad_dates(self):
+        for provider in ("GA4","Search Console"):
+            item=PullInput(site_id=1,provider=provider,start="2026-12-01",end="2026-12-03",credential="fixture-token",authorized=True,daily=True)
+            ga={"dimensionValues":[{"value":"20261203"}],"metricValues":[{"value":"7"}]}
+            sc={"keys":["2026-12-03"],"clicks":2,"impressions":20}
+            def handler(req):
+                body=json.loads(req.content)
+                self.assertEqual(body["dimensions"],[{"name":"date"}] if provider=="GA4" else ["date"])
+                return httpx.Response(200,json={"rows":[ga if provider=="GA4" else sc]})
+            profile={"ga4_property":"123","search_property":"sc-domain:example.org"}
+            with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+                rows=request_report(client,item,"https://example.org",profile)
+            self.assertEqual(len(rows),1 if provider=="GA4" else 2)
+            self.assertTrue(all(r[3:5]==("2026-12-03","2026-12-03") for r in rows))
+            bad={**ga,"dimensionValues":[{"value":"20261204"}]} if provider=="GA4" else {**sc,"keys":["2026-12-04"]}
+            with httpx.Client(transport=httpx.MockTransport(lambda r:httpx.Response(200,json={"rows":[bad]}))) as client:
+                with self.assertRaises(HTTPException):request_report(client,item,"https://example.org",profile)
+
     def test_optional_security_flows(self):
         self.assertFalse(self.call("security_status",1)["mfa_enabled"])
         with patch("ztin.security.send_email") as mail:
