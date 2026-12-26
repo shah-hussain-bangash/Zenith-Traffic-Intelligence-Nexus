@@ -15,6 +15,7 @@ import time
 import httpx
 from unittest.mock import patch
 from ztin.providers import PullInput, request_report
+from ztin.advanced import AdvancedInput, ga4_snapshot, validate_window, METRICS, BREAKDOWNS
 from ztin.security import SecurityPassword, ConfirmMFA, Code, totp
 from ztin.agency import Invite, Join, AgencyPlan, Review
 from ztin.sync import ScheduleInput, StoredGooglePull, google_pull_period, period
@@ -218,6 +219,39 @@ class CoreTest(unittest.TestCase):
             bad={**ga,"dimensionValues":[{"value":"20261204"}]} if provider=="GA4" else {**sc,"keys":["2026-12-04"]}
             with httpx.Client(transport=httpx.MockTransport(lambda r:httpx.Response(200,json={"rows":[bad]}))) as client:
                 with self.assertRaises(HTTPException):request_report(client,item,"https://example.org",profile)
+
+    def test_advanced_ga4_snapshot_validation(self):
+        rows=[{"metricHeaders":[{"name":m} for m in METRICS],"rowCount":1,"rows":[{"metricValues":[{"value":v} for v in ["12","8","5","20","0.5","180"]]}]}]
+        for _,dimension in BREAKDOWNS:
+            rows.append({"metricHeaders":[{"name":"sessions"}],"dimensionHeaders":[{"name":dimension}],"rowCount":1,"rows":[{"dimensionValues":[{"value":"Fixture"}],"metricValues":[{"value":"12"}]}]})
+        def handler(req):
+            body=json.loads(req.content)
+            self.assertEqual(len(body["requests"]),5)
+            self.assertTrue(all(x["dimensionFilter"]["filter"]["stringFilter"]["value"]=="example.org" for x in body["requests"]))
+            self.assertTrue(req.url.path.endswith("properties/123:batchRunReports"))
+            return httpx.Response(200,json={"reports":rows})
+        with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+            report=ga4_snapshot(client,"fixture-token","https://example.org",{"ga4_property":"123"},date(2026,1,1),date(2026,1,2))
+        self.assertEqual(report["totals"]["activeUsers"],8)
+        self.assertEqual(report["breakdowns"]["devices"]["rows"][0]["sessions"],12)
+        self.assertNotIn("fixture-token",str(report))
+        with httpx.Client(transport=httpx.MockTransport(lambda r:httpx.Response(200,json={"reports":rows[:1]}))) as client:
+            with self.assertRaises(HTTPException):ga4_snapshot(client,"fixture-token","https://example.org",{"ga4_property":"123"},date(2026,1,1),date(2026,1,2))
+
+    def test_advanced_snapshot_owner_scope_and_storage(self):
+        s=self.call("register",SiteInput(name="Advanced",url="https://advanced.example.org"),1)
+        self.call("signup",Registration(name="Other",email="other@example.org",password="long-password-123"))
+        item=AdvancedInput(site_id=s["id"],start="2026-01-01",end="2026-01-02",authorized=True)
+        fixture={"source":"GA4 Data API","start":"2026-01-01","end":"2026-01-02","totals":{"sessions":12}}
+        async def inline(fn,*args):return fn(*args)
+        with patch("ztin.sync.configured",return_value=True),patch("ztin.sync.credential",return_value="fixture-token"),patch("ztin.sync.ga4_snapshot",return_value=fixture) as pull,patch("ztin.sync.run_in_threadpool",inline):
+            with self.assertRaises(HTTPException):self.call("advanced_pull",item,2)
+            pull.assert_not_called()
+            self.assertEqual(self.call("advanced_pull",item,1)["report"],fixture)
+            self.assertEqual(self.call("advanced_latest",s["id"],1)["report"],fixture)
+            with self.assertRaises(HTTPException):self.call("advanced_latest",s["id"],2)
+        with self.assertRaises(HTTPException):validate_window(item.model_copy(update={"authorized":False}),date(2026,2,1))
+        with self.assertRaises(HTTPException):validate_window(item.model_copy(update={"end":date(2026,6,1)}),date(2026,6,2))
 
     def test_optional_security_flows(self):
         self.assertFalse(self.call("security_status",1)["mfa_enabled"])
