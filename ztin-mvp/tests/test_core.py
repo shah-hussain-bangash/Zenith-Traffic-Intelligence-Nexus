@@ -2,6 +2,7 @@
 import tempfile
 import unittest
 import json
+import re
 from pathlib import Path
 
 from fastapi import HTTPException
@@ -87,6 +88,18 @@ class CoreTest(unittest.TestCase):
             self.call("static_file", "unlisted.jpg")
         self.call("demo",1)
         self.assertEqual(self.call("activity",1)[0]["action"], "demo.loaded")
+
+    def test_portal_static_assets_are_served(self):
+        html=(Path(__file__).resolve().parents[1]/"ztin"/"static"/"index.html").read_text(encoding="utf-8")
+        assets=set(re.findall(r'(?:src|href)="/static/([^"]+)"',html))
+        self.assertIn("analytics.js",assets)
+        self.assertIn("analytics.css",assets)
+        self.assertIn('id="analyticsKpis"',html)
+        for name in assets:
+            response=self.call("static_file",name)
+            self.assertTrue(response.body,name)
+            if name.endswith((".js",".css")):
+                self.assertEqual(response.headers["cache-control"],"no-store")
 
     def test_account_session_recovery_and_isolation(self):
         request=lambda cookie="": Request({"type":"http","headers":[(b"cookie",cookie.encode())]})
