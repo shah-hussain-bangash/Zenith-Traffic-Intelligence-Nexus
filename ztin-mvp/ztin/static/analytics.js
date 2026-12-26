@@ -101,3 +101,83 @@ q("analyticsDailyForm").onsubmit=safe(async e=>{
 });
 document.addEventListener("ztin-metrics-rendered",render);window.addEventListener("hashchange",()=>{if(location.hash==="#measurement")render()});render();
 })();
+(()=> {
+"use strict";
+const q=id=>document.getElementById(id),node=(tag,text,cls)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x};
+const fmt=v=>Number(v).toLocaleString(undefined,{maximumFractionDigits:2});
+const groups=[["channels","advancedChannels"],["countries","advancedCountries"],["landing_pages","advancedLanding"]];
+const colors=["#2563eb","#0d9488","#d4af37","#7c3aed","#64748b","#db2777"];
+const kpis=[["activeUsers","Active users","Users active during the reporting period","blue"],["newUsers","New users","First-time users reported by GA4","teal"],["screenPageViews","Views","Page and screen views","gold"],["sessions","Sessions","GA4 sessions","blue"],["engagementRate","Engagement rate","Engaged sessions as a share of sessions","teal"],["avgEngagement","Avg. engagement / session","Engagement duration per session","gold"]];
+let snapshot=null,revision=0;
+const form=q("advancedForm");
+function localDay(offset){const d=new Date();d.setDate(d.getDate()+offset);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-")}
+form.elements.start.value=localDay(-30);form.elements.end.value=localDay(-1);
+function empty(box,text){box.replaceChildren(node("div",text,"analytics-empty"))}
+function value(t,metric){return metric==="avgEngagement"?(t?.sessions>0?t.userEngagementDuration/t.sessions:null):t?.[metric]??null}
+function display(v,metric){return v===null?"—":metric==="engagementRate"?fmt(v*100)+"%":metric==="avgEngagement"?fmt(v)+" s":fmt(v)}
+function bars(box,group,detail){
+    if(!detail||!detail.rows.length){empty(box,"No "+group+" rows returned for this report.");return}
+    const max=Math.max(1,...detail.rows.map(r=>r.sessions));
+    box.replaceChildren(...detail.rows.map(r=>{
+        const item=node("div",undefined,"advanced-bar-row"),head=node("div",undefined,"advanced-bar-head"),label=node("span",r.segment);label.title=r.segment;head.append(label,node("strong",fmt(r.sessions)));
+        const track=node("div",undefined,"analytics-hbar-track"),fill=node("span",undefined,"analytics-fill "+(group==="countries"?"teal":group==="landing pages"?"gold":"blue"));fill.style.width=(r.sessions/max*100)+"%";track.append(fill);item.append(head,track);return item
+    }),node("p","Showing "+detail.rows.length+" of "+detail.row_count+" reported rows"+(detail.limited?" · provider limitations or top-row limit apply.":"."),"footnote"));
+}
+function devices(detail){
+    const box=q("advancedDevices"),rows=detail?.rows||[],total=rows.reduce((sum,r)=>sum+r.sessions,0);
+    if(!rows.length){empty(box,"No device rows returned for this report.");return}
+    if(total<=0){bars(box,"device",detail);return}
+    const layout=node("div",undefined,"advanced-device-layout"),donut=node("div",undefined,"advanced-donut");
+    let extent=0;const slices=rows.map((r,i)=>{const from=extent;extent+=r.sessions/total*100;return colors[i%colors.length]+" "+from+"% "+extent+"%"});
+    donut.style.background="conic-gradient("+slices.join(",")+")";donut.setAttribute("role","img");donut.setAttribute("aria-label","Sessions by returned device category");
+    const middle=node("div",undefined,"advanced-donut-middle");middle.append(node("strong",fmt(total)),node("small","Reported sessions"));donut.append(middle);
+    const legend=node("div",undefined,"advanced-device-legend");
+    rows.forEach((r,i)=>{const line=node("div",undefined,"advanced-legend-row"),dot=node("span",undefined,"advanced-dot");dot.style.background=colors[i%colors.length];line.append(dot,node("span",r.segment),node("strong",fmt(r.sessions/total*100)+"%"),node("small",fmt(r.sessions)));legend.append(line)});
+    layout.append(donut,legend);box.replaceChildren(layout,node("p","Percentages are shares of returned device sessions."+ (detail.limited?" Provider limitations or top-row limit apply.":""),"footnote"));
+}
+function renderAdvanced(report){
+    snapshot=report;
+    q("advancedExport").disabled=!report;
+    if(!report){
+        q("advancedKpis").replaceChildren();
+        for(const id of ["advancedChannels","advancedDevices","advancedCountries","advancedLanding"])empty(q(id),"Retrieve an audience report to populate this chart.");
+        return;
+    }
+    q("advancedKpis").replaceChildren(...kpis.map(([m,label,desc,color])=>{
+        const card=node("article",undefined,"analytics-kpi "+color),top=node("div",undefined,"analytics-kpi-top");top.append(node("span",label),node("span","GA4","analytics-source-tag"));
+        card.append(top,node("strong",display(value(report.totals,m),m)),node("p",desc),node("small",report.start+" – "+report.end));return card;
+    }));
+    for(const [key,id] of groups)bars(q(id),key.replaceAll("_"," "),report.breakdowns[key]);
+    devices(report.breakdowns.devices);
+}
+function show(data){renderAdvanced(data.report);q("advancedStatus").textContent=data.report?"GA4 · "+data.report.start+" to "+data.report.end+" · "+data.report.hostname+(data.report.totals_limited?" · Google reported data limitations.":""):"No audience report saved for this website."}
+async function loadAdvanced(){
+    const id=current?.id,request=++revision;
+    renderAdvanced(null);form.querySelector("button").disabled=!id||Boolean(current?.demo);
+    if(!id||current.demo){q("advancedStatus").textContent="Select a registered website.";return}
+    q("advancedStatus").textContent="Loading saved audience report...";
+    const data=await api("/api/sync/advanced/"+id);
+    if(request===revision&&current?.id===id)show(data);
+}
+form.onsubmit=safe(async e=>{
+    e.preventDefault();if(!current||current.demo)throw Error("Select a registered website");
+    const id=current.id,request=++revision,button=form.querySelector("button"),body=Object.fromEntries(new FormData(form));body.site_id=id;body.authorized=form.elements.authorized.checked;
+    button.disabled=true;q("advancedStatus").textContent="Retrieving five read-only GA4 reports...";
+    try{const data=await api("/api/sync/advanced",body);if(request===revision&&current?.id===id){show(data);notice("Audience report retrieved and saved.")}}
+    catch(error){if(request===revision&&current?.id===id)q("advancedStatus").textContent=error.message;throw error}
+    finally{if(request===revision)button.disabled=!current||Boolean(current.demo)}
+});
+q("advancedExport").onclick=()=>{
+    if(!snapshot)return;
+    const r=snapshot,rows=[["source","property_id","hostname","start","end","report","label","value","unit"]];
+    const line=(group,label,value,unit)=>[r.source,r.property_id,r.hostname,r.start,r.end,group,label,value,unit];
+    if(r.totals)for(const [metric,v] of Object.entries(r.totals))rows.push(line("overview",metric,v,metric==="engagementRate"?"ratio":metric==="userEngagementDuration"?"seconds":"count"));
+    for(const [key,detail] of Object.entries(r.breakdowns))for(const row of detail.rows)rows.push(line(key,row.segment,row.sessions,"sessions"));
+    function csvCell(v){let x=String(v??"");if(/^[\s]*[=+@-]/.test(x))x="'"+x;return '"'+x.replaceAll('"','""')+'"'}
+    const blob=new Blob([rows.map(row=>row.map(csvCell).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"});
+    const link=node("a"),url=URL.createObjectURL(blob);link.href=url;link.download="ztin-ga4-audience-"+r.start+"-"+r.end+".csv";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+document.addEventListener("ztin-sites-updated",safe(async()=>{if(location.hash==="#measurement")await loadAdvanced()}));
+window.addEventListener("hashchange",safe(async()=>{if(location.hash==="#measurement")await loadAdvanced()}));
+if(location.hash==="#measurement")safe(loadAdvanced)();
+})();
