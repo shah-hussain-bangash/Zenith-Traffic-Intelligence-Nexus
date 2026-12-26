@@ -59,6 +59,10 @@ ZTIN_GOOGLE_SHARED_ACCOUNT_1_TARGET_SITE_IDS=2,3
 
 Do not overwrite the existing file or add credentials to GitHub. Recreate the local container using the existing compose and network override. Under Scheduled analytics select a target website and check whether its Google provider status shows shared credentials loaded; use Sync now before enabling its schedule. Each target must belong to the same account as the source, be explicitly listed, and be a non-demo site; credentials configured directly on a target take precedence. No wildcard, transitive sharing, or sharing with other ZTIN accounts is allowed. Removing a target from the list and recreating the container removes shared access for that target. The Google account itself must have access to each target's actual analytics property. Discovery and bulk automatic property matching are not included in this update.
 
+### Analytics dashboard
+
+Open Analytics for the selected website. The headline cards show the latest stored measured report for each metric and its exact window, not a total of overlapping reports. The date filter is anchored to the newest saved report date and includes only entire reporting periods. The daily chart uses only daily observations; missing days are shown as gaps. Search visibility uses matching click and impression windows and omits CTR when there are no impressions. To populate the daily chart, select GA4 or Search Console, set historical dates and authorize Retrieve daily report. The read-only API returns daily values using existing local credentials without inventing missing dates or overwriting existing reports. Daily and aggregate observations can overlap, so do not sum them.
+
 ### Ahrefs and Similarweb
 1. Obtain authorized API access from the corresponding account. API availability and charges depend on subscription and quotas.
 2. For manual pulls, use Connections and the authorized API key. Ahrefs accepts one snapshot date and reports estimated monthly organic visits; Similarweb requires complete calendar months and reports worldwide monthly estimates.
