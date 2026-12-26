@@ -5,13 +5,65 @@ let profile;
 async function syncSiteControls(){const rows=await request("/api/sites");const selected=q("campaignSite").value;const available=rows.filter(s=>!s.demo);q("campaignSite").replaceChildren(new Option("Choose registered site",""),...available.map(s=>new Option(s.name,s.id)));if(available.some(s=>String(s.id)===selected))q("campaignSite").value=selected;else if(available.some(s=>String(s.id)===q("selected").value))q("campaignSite").value=q("selected").value;q("wizardSubmit").disabled=!available.length;syncReport();}
 function syncReport(){const id=q("selected").value;const link=q("reportLink");link.hidden=!id;if(id){link.href="/api/sites/"+encodeURIComponent(id)+"/report";q("reportStatus").textContent="Report ready for the currently selected website.";}else{link.removeAttribute("href");q("reportStatus").textContent="Select a website to download its report.";}}
 const transitions={planned:[["in_progress","Start planning"],["cancelled","Cancel plan"]],in_progress:[["paused","Pause"],["completed","Mark complete"],["cancelled","Cancel plan"]],paused:[["in_progress","Resume"],["cancelled","Cancel plan"]],completed:[],cancelled:[]};
-async function loadCampaigns(){const filter=q("campaignFilter").value;const rows=(await request("/api/campaigns")).filter(c=>filter==="all"||c.status===filter);q("campaignList").replaceChildren(...(rows.length?rows.map(c=>{const card=node("article",undefined,"card campaign-card"),actions=node("div",undefined,"actions");card.append(node("small",c.site_name+" · "+c.channel+" · "+c.status),node("strong",c.name),node("p",c.objective),node("p",c.start+" → "+c.end),actions);if(c.budget!=null){card.insertBefore(node("p",c.currency+" "+Number(c.budget).toLocaleString()+" planned · "+c.target+" target visits"),actions);card.insertBefore(node("p",c.audience||"No audience notes"),actions);if(c.utm_url){const link=node("a","Open tracking URL","text-link");link.href=c.utm_url;link.target="_blank";link.rel="noopener noreferrer";card.insertBefore(link,actions)}}for(const [status,label] of transitions[c.status]||[]){const b=node("button",label,status==="cancelled"||status==="paused"?"secondary":"");b.onclick=guarded(async()=>{await request("/api/campaigns/"+c.id+"/status",{status});say("Campaign planning status updated. No external campaign delivered.");await loadCampaigns();});actions.append(b)}return card}):[node("p","No campaign plans match this view.","empty")]));}
+let campaignRows=[],visibleCampaignRows=[];
+const statusLabels={planned:"Planned",in_progress:"In progress",paused:"Paused",completed:"Completed",cancelled:"Cancelled"};
+function selectOptions(select,entries,label){
+  const previous=select.value;select.replaceChildren(new Option(label,"all"),...entries.map(([value,name])=>new Option(name,value)));
+  select.value=entries.some(([value])=>String(value)===previous)?previous:"all";
+}
+function campaignSummary(){
+  const count=status=>campaignRows.filter(c=>c.status===status).length;
+  const totals=[["All plans",campaignRows.length],["In progress",count("in_progress")],["Completed",count("completed")],["Paused or cancelled",count("paused")+count("cancelled")]];
+  q("campaignSummary").replaceChildren(...totals.map(([label,value])=>{const card=node("div",undefined,"panel");card.append(node("small",label),node("strong",String(value)));return card;}));
+}
+function filterCampaigns(rows,filters){
+  const term=filters.term.trim().toLowerCase();
+  return rows.filter(c=>(filters.status==="all"||c.status===filters.status)&&(filters.site==="all"||String(c.site_id)===filters.site)&&(filters.channel==="all"||c.channel===filters.channel)&&(!term||[c.name,c.site_name,c.objective,c.audience,c.channel].join(" ").toLowerCase().includes(term))).sort((a,b)=>filters.sort==="name"?a.name.localeCompare(b.name):filters.sort==="start"?a.start.localeCompare(b.start)||b.id-a.id:b.id-a.id);
+}
+function renderCampaigns(){
+  const filters={term:q("campaignSearch").value,status:q("campaignFilter").value,site:q("campaignWebsiteFilter").value,channel:q("campaignChannelFilter").value,sort:q("campaignSort").value};
+  visibleCampaignRows=filterCampaigns(campaignRows,filters);
+  q("campaignResultCount").textContent=visibleCampaignRows.length+" of "+campaignRows.length+" campaign plans";
+  q("campaignExport").disabled=!visibleCampaignRows.length;
+  q("campaignList").replaceChildren(...(visibleCampaignRows.length?visibleCampaignRows.map(c=>{
+    const card=node("article",undefined,"card campaign-card"),head=node("div",undefined,"campaign-card-head"),actions=node("div",undefined,"actions");
+    head.append(node("small",c.site_name+" · "+c.channel),node("span",statusLabels[c.status]||c.status,"campaign-status status-"+c.status));
+    card.append(head,node("strong",c.name),node("p",c.objective),node("p",c.start+" → "+c.end));
+    if(c.budget!=null){
+      const metrics=node("div",undefined,"campaign-card-metrics");
+      for(const [label,value] of [["Planned budget",c.currency+" "+Number(c.budget).toLocaleString()],["Visit target",Number(c.target).toLocaleString()]]){
+        const block=node("div");block.append(node("small",label),node("strong",value));metrics.append(block);
+      }
+      card.append(metrics,node("p",c.audience||"No audience notes"));
+      if(c.utm_url){const link=node("a","Open tracking URL","text-link");link.href=c.utm_url;link.target="_blank";link.rel="noopener noreferrer";card.append(link);}
+    }
+    card.append(actions);
+    for(const [status,label] of transitions[c.status]||[]){
+      const b=node("button",label,status==="cancelled"||status==="paused"?"secondary":"");b.type="button";
+      b.onclick=guarded(async()=>{if(status==="cancelled"&&!confirm("Cancel this campaign plan?"))return;b.disabled=true;try{await request("/api/campaigns/"+c.id+"/status",{status});say("Campaign planning status updated. No external campaign delivered.");await loadCampaigns();}finally{b.disabled=false;}});actions.append(b);
+    }
+    return card;
+  }):[node("p",campaignRows.length?"No plans match these filters.":"No plans yet. Create your first growth campaign above.","empty")]));
+}
+async function loadCampaigns(){
+  campaignRows=await request("/api/campaigns");
+  const sites=[...new Map(campaignRows.map(c=>[String(c.site_id),c.site_name])).entries()].sort((a,b)=>a[1].localeCompare(b[1]));
+  const channels=[...new Set(campaignRows.map(c=>c.channel))].sort().map(c=>[c,c]);
+  selectOptions(q("campaignWebsiteFilter"),sites,"All websites");selectOptions(q("campaignChannelFilter"),channels,"All channels");campaignSummary();renderCampaigns();
+}
+function exportCampaigns(){
+  if(!visibleCampaignRows.length)return;
+  const output={type:"ztin_campaign_plans",note:"Targets and budgets are planning assumptions, not actual delivered traffic.",campaigns:visibleCampaignRows.map(c=>({website:c.site_name,name:c.name,channel:c.channel,status:c.status,start:c.start,end:c.end,objective:c.objective,audience:c.audience,budget:c.budget,currency:c.currency,target:c.target,utm_url:c.utm_url}))};
+  const url=URL.createObjectURL(new Blob([JSON.stringify(output,null,2)],{type:"application/json"}));
+  const a=node("a");a.href=url;a.download="ztin-campaign-plans.json";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
 async function loadIntegrations(){const rows=await request("/api/integrations");q("integrationList").replaceChildren(...rows.map(r=>{const c=node("article",undefined,"card");c.append(node("small","Provider"),node("strong",r.name),node("p","On-demand access"),node("p",r.mode));const a=node("a","Retrieve or import report →","text-link");a.href="#connections";c.append(a);return c}));}
 async function loadAdmin(){if(profile?.role!=="admin")return;const rows=await request("/api/admin/accounts");q("adminRows").replaceChildren(...rows.map(a=>{const tr=node("tr");for(const x of [a.name,a.email,a.role,String(a.site_count),a.disabled?"Disabled":"Enabled"])tr.append(node("td",x));const td=node("td");if(a.role!=="admin"){const b=node("button",a.disabled?"Enable":"Disable","secondary");b.onclick=guarded(async()=>{if(!confirm((a.disabled?"Enable":"Disable")+" this local account?"))return;await request("/api/admin/accounts/"+a.id+"/status",{disabled:!Boolean(a.disabled)});say("Account status updated.");await loadAdmin()});td.append(b)}else td.textContent="Protected";tr.append(td);return tr}));}
 q("logout").onclick=guarded(async()=>{await request("/api/auth/logout",{});location.assign("/");});
 q("campaignForm").onsubmit=guarded(async e=>{e.preventDefault();const form=e.target,data=Object.fromEntries(new FormData(form));data.site_id=Number(data.site_id);data.budget=Number(data.budget||0);data.target=Number(data.target||0);await request("/api/campaigns",data);form.reset();document.dispatchEvent(new Event("ztin-campaign-saved"));say("Campaign plan created; it has not been externally scheduled.");await syncSiteControls();await loadCampaigns();});
 q("passwordForm").onsubmit=guarded(async e=>{e.preventDefault();await request("/api/account/password",Object.fromEntries(new FormData(e.target)));e.target.reset();say("Password updated. Previous sessions revoked.");});
-q("refreshAdmin").onclick=guarded(loadAdmin);q("campaignFilter").onchange=guarded(loadCampaigns);q("selected").addEventListener("change",syncReport);
+q("refreshAdmin").onclick=guarded(loadAdmin);for(const id of ["campaignFilter","campaignWebsiteFilter","campaignChannelFilter","campaignSort"])q(id).onchange=guarded(renderCampaigns);
+q("campaignSearch").oninput=guarded(renderCampaigns);q("campaignExport").onclick=guarded(exportCampaigns);q("selected").addEventListener("change",syncReport);
 document.addEventListener("ztin-sites-updated",guarded(syncSiteControls));
 guarded(async()=>{profile=await request("/api/account");q("profileName").textContent=profile.name;q("profileEmail").textContent=profile.email;q("profileRole").textContent=profile.role+" · "+profile.plan;q("adminNav").hidden=profile.role!=="admin";document.dispatchEvent(new Event("ztin-profile-updated"));await Promise.all([syncSiteControls(),loadCampaigns(),loadIntegrations(),loadAdmin()]);})();
 })();
