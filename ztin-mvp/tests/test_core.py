@@ -96,7 +96,7 @@ class CoreTest(unittest.TestCase):
         self.assertIn("analytics.js",assets)
         self.assertIn("analytics.css",assets)
         self.assertIn("campaigns.css",assets)
-        for element in ("campaignNew","campaignHome","campaignSetup","campaignPreviewDetails","campaignList"):
+        for element in ("campaignNew","campaignHome","campaignSetup","campaignTypeContinue","campaignPreviewDetails","campaignList"):
             self.assertIn(f'id="{element}"',html)
         self.assertEqual(len(re.findall(r'data-panel="[0-5]"',html)),6)
         self.assertIn('id="analyticsKpis"',html)

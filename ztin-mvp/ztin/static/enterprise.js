@@ -55,12 +55,26 @@ const presets=[
 ["Tracking check","Verify analytics in a separate test property","Authorized synthetic QA only; exclude from production reports"]
 ];
 function tile(title,desc,fn){const b=n("button",undefined,"secondary campaign-tile");b.type="button";b.append(n("strong",title),n("small",desc));b.onclick=fn;return b}
-q("campaignTypes").replaceChildren(...types.map(([value,title,desc])=>{const b=tile(title,desc,()=>{fields.channel.value=value;updateCampaignPreview();});b.dataset.channel=value;return b}));
+function chooseCampaignType(value){
+ const select=q("campaignType");
+ select.value=value;
+ if(select.value!==value)return;
+ updateCampaignPreview();
+ if(select.reportValidity()){setStep(1);q("campaignSetup").scrollIntoView({block:"start"});fields.site_id.focus({preventScroll:true})}
+}
+q("campaignTypes").replaceChildren(...types.map(([value,title,desc])=>{
+ const b=tile(title,desc,()=>chooseCampaignType(value));
+ b.dataset.channel=value;
+ b.setAttribute("aria-label","Select "+title+" and continue to website");
+ b.append(n("span","Select and continue ›","campaign-tile-action"));
+ return b;
+}));
 q("campaignPresets").replaceChildren(...presets.map(([title,objective,audience],i)=>tile(title,objective,()=>{if(i===3)fields.channel.value="Website QA";else if(fields.channel.value==="Website QA")fields.channel.value="Organic search";fields.objective.value=objective;fields.audience.value=audience;updateCampaignPreview()})));
 function campaignSite(){return fields.site_id.selectedOptions[0]}
 function updateCampaignPreview(){
  const d=form(wizard),option=campaignSite(),row=portfolioRows.find(r=>String(r.id)===d.site_id),url=option?.dataset.url||row?.url||"";
  const qa=d.channel==="Website QA";
+ q("campaignTypeContinue").disabled=!d.channel;
  q("campaignGoalLabel").textContent=qa?"Planned QA checks (goal)":"Target qualified visits (goal)";
  q("campaignAudienceHint").textContent=qa?"Describe the authorized pages and checks. Use separate test analytics.":"Specify the audience, geography and language you want to reach.";
  q("campaignSiteUrl").textContent=url||"Select a website";
@@ -83,7 +97,8 @@ function openCampaign(){wizard.reset();const active=q("selected").value;if([...f
 function closeCampaign(){q("campaignSetup").hidden=true;q("campaignHome").hidden=false;furthest=0;setStep(0)}
 q("campaignNew").onclick=openCampaign;
 q("campaignExit").onclick=()=>{if(confirm("Discard this unsaved campaign draft?"))closeCampaign()};
-q("wizardNext").onclick=()=>{if(validateStep())setStep(step+1)};
+q("campaignTypeContinue").onclick=()=>{if(q("campaignType").reportValidity())chooseCampaignType(q("campaignType").value)};
+q("wizardNext").onclick=()=>{if(validateStep()){setStep(step+1);q("campaignSetup").scrollIntoView({block:"start"})}};
 q("wizardBack").onclick=()=>setStep(step-1);
 steps.forEach((b,i)=>b.onclick=()=>{if(i<=step)setStep(i);else if(i<=furthest&&validateStep())setStep(i)});
 wizard.addEventListener("input",updateCampaignPreview);
