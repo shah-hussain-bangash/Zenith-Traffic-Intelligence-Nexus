@@ -46,6 +46,40 @@ class CoreTest(unittest.TestCase):
             coro.close()
         self.fail("Unexpected async suspension in local core route")
 
+    def test_dedicated_qa_analytics_lab(self):
+        from ztin.qa_analytics import QAAnalyticsAuthorization
+        request = Request({"type":"http","scheme":"http","server":("127.0.0.1",8001),"headers":[],"path":"/qa-lab"})
+        external = Request({"type":"http","scheme":"https","server":("example.org",443),"headers":[],"path":"/qa-lab"})
+        config = {"ZTIN_QA_GA4_ENABLED":"1","ZTIN_QA_GA4_ACCOUNT_ID":"1","ZTIN_QA_GA4_PROPERTY_ID":"123456789","ZTIN_QA_GA4_MEASUREMENT_ID":"G-TEST123456"}
+        authorize = QAAnalyticsAuthorization(authorized=True, property_id="123456789", measurement_id="G-TEST123456")
+        with patch.dict(os.environ,config):
+            status = json.loads(self.call("qa_analytics_status",request,1).body)
+            self.assertTrue(status["enabled"])
+            self.assertFalse(json.loads(self.call("qa_analytics_status",request,2).body)["enabled"])
+            with self.assertRaises(HTTPException):
+                self.call("qa_analytics_status",external,1)
+            with self.assertRaises(HTTPException):
+                self.call("qa_analytics_authorize",QAAnalyticsAuthorization(authorized=False,property_id=authorize.property_id,measurement_id=authorize.measurement_id),request,1)
+            with self.assertRaises(HTTPException):
+                self.call("qa_analytics_authorize",QAAnalyticsAuthorization(authorized=True,property_id="123",measurement_id=authorize.measurement_id),request,1)
+            html=self.call("qa_lab",request,1)
+            self.assertNotIn(b"googletagmanager.com",html.body)
+            self.assertIn(b"qa-lab.js",html.body)
+            self.assertIn(b"send_page_view:false",self.call("static_file","qa-lab.js").body)
+            self.assertTrue(json.loads(self.call("qa_analytics_authorize",authorize,request,1).body)["enabled"])
+            with self.assertRaises(HTTPException) as throttled:
+                self.call("qa_analytics_authorize",authorize,request,1)
+            self.assertEqual(throttled.exception.status_code,429)
+            site=self.call("register", SiteInput(name="Live site",url="https://example.org"),1)
+            self.call("site_profile",site["id"],SiteProfile(ga4_property="123456789"),1)
+            self.assertFalse(json.loads(self.call("qa_analytics_status",request,1).body)["enabled"])
+            with self.assertRaises(HTTPException) as blocked:
+                self.call("qa_analytics_authorize",authorize,request,1)
+            self.assertEqual(blocked.exception.status_code,403)
+            self.assertEqual(self.call("metrics",site["id"],1),[])
+        with patch.dict(os.environ,{"ZTIN_QA_GA4_ENABLED":"0"}):
+            self.assertFalse(json.loads(self.call("qa_analytics_status",request,1).body)["enabled"])
+
     def test_demo_to_export(self):
         s = self.call("demo",1)
         self.assertEqual(s["id"], self.call("demo",1)["id"])

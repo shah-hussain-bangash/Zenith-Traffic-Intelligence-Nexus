@@ -16,6 +16,7 @@ from .providers import install as install_providers
 from .security import install as install_security, login_mfa, recovery_reset
 from .sync import install as install_sync
 from .qa import install as install_qa
+from .qa_analytics import install as install_qa_analytics
 from .social import install as install_social
 from .agency import install as install_agency
 from .billing import install as install_billing
@@ -528,7 +529,7 @@ def create_app(db_path: Path | str | None = None):
 
     @app.get("/static/{filename}", include_in_schema=False)
     async def static_file(filename: str):
-        media = {"style.css": "text/css", "app.js": "application/javascript", "marketing.css":"text/css", "auth.js":"application/javascript", "portal.js":"application/javascript", "marketing.js":"application/javascript", "enterprise.js":"application/javascript", "enterprise.css":"text/css", "refresh.css":"text/css", "refresh.js":"application/javascript", "operations.js":"application/javascript", "analytics.js":"application/javascript", "world-map-data.js":"application/javascript", "analytics.css":"text/css", "campaigns.css":"text/css", "hero-city.jpg":"image/jpeg", "growth-studio.jpg":"image/jpeg"}
+        media = {"style.css": "text/css", "app.js": "application/javascript", "marketing.css":"text/css", "auth.js":"application/javascript", "portal.js":"application/javascript", "marketing.js":"application/javascript", "enterprise.js":"application/javascript", "enterprise.css":"text/css", "refresh.css":"text/css", "refresh.js":"application/javascript", "operations.js":"application/javascript", "analytics.js":"application/javascript", "world-map-data.js":"application/javascript", "analytics.css":"text/css", "campaigns.css":"text/css", "qa-lab.js":"application/javascript", "hero-city.jpg":"image/jpeg", "growth-studio.jpg":"image/jpeg"}
         if filename not in media:
             raise HTTPException(404, "File not found")
         if media[filename] == "image/jpeg":
@@ -542,6 +543,7 @@ def create_app(db_path: Path | str | None = None):
     install_billing(app,db,log,require_user,now)
     install_growth(app,db,site,log,require_user,now)
     install_qa(app,db,log,require_user,now)
+    install_qa_analytics(app,db,log,require_user)
     install_social(app,db,log,require_user,now)
     return app
 

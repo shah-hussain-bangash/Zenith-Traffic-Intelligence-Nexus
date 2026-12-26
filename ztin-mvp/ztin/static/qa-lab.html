@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ZTIN | GA4 QA lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f8fa;color:#142c40;font:16px/1.6 system-ui,sans-serif}header{background:#142c40;color:white;padding:24px max(24px,calc((100% - 900px)/2));white-space:nowrap}main{max-width:900px;margin:36px auto;padding:0 20px}a{color:#087e80}header a{color:#b9e6e1}section{background:white;border:1px solid #dce5e8;border-radius:16px;padding:28px;margin:20px 0}h1,h2{line-height:1.2}h1{font-size:32px}h2{font-size:20px}dl{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:20px 0}dt{color:#4d6574}dd{margin:0;font-weight:650;overflow-wrap:anywhere}button{background:#087e80;color:white;font:inherit;font-weight:650;border:0;border-radius:8px;padding:12px 20px;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}label{display:flex;gap:12px;align-items:flex-start;margin:18px 0}input{margin-top:7px}#result{padding:12px;background:#edf6f7;border-radius:8px;overflow-wrap:anywhere}small{color:#4d6574}
+</style></head><body>
+<header>ZENITH NEXUS &nbsp; / &nbsp; <a href="/portal#campaigns">Campaigns</a></header>
+<main><h1>GA4 browser QA lab</h1><p>Verify Google tag event dispatch from this local browser using a dedicated test property.</p>
+<section><h2>Test destination</h2><dl><dt>Property ID</dt><dd id="property">Not configured</dd><dt>Measurement ID</dt><dd id="measurement">Not configured</dd><dt>Event</dt><dd>ztin_qa_check</dd><dt>Mode</dt><dd>Debug / local QA</dd></dl>
+<p id="config" role="status">Checking configuration...</p>
+<label><input type="checkbox" id="consent" disabled>I confirm this measurement ID belongs to the separate QA-only property, not any live website or production analytics property. I authorize one debug event to Google Analytics.</label>
+<button id="run" disabled>Run one QA debug test</button>
+<p id="result" role="status" aria-live="polite">No event requested.</p>
+<small>No automatic reloads, production tracking, page-view requests or traffic delivery. A tag callback is not proof of Google receipt.</small></section>
+<section><h2>Verify in Google Analytics</h2><p>Open the dedicated property in Google Analytics and select Admin → Data display → DebugView. Look for <strong>ztin_qa_check</strong>. If the event is absent, check consent, network and browser blocking settings.</p></section>
+</main><script src="/static/qa-lab.js"></script></body></html>
