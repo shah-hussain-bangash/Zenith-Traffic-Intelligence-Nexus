@@ -16,7 +16,7 @@ from unittest.mock import patch
 from ztin.providers import PullInput, request_report
 from ztin.security import SecurityPassword, ConfirmMFA, Code, totp
 from ztin.agency import Invite, Join, AgencyPlan, Review
-from ztin.sync import ScheduleInput, period
+from ztin.sync import ScheduleInput, StoredGooglePull, google_pull_period, period
 from ztin.growth import GrowRequest, GrowthReview, llm_plan
 from ztin.billing import signed_event
 import hashlib
@@ -230,6 +230,33 @@ class CoreTest(unittest.TestCase):
         self.call("growth_review",w["id"],GrowthReview(decision="approved",expected_hash=row["hash"]),1)
         self.assertIn(b"not published",self.call("growth_export",w["id"],1).body)
         with self.assertRaises(HTTPException):self.call("growth_create",GrowRequest(site_id=s["id"],mode="ai",authorized=False),1)
+
+    def test_stored_google_pull(self):
+        s=self.call("register",SiteInput(name="Google",url="https://google.example.org"),1)
+        self.call("signup",Registration(name="Other",email="other@example.org",password="long-password-123"))
+        item=StoredGooglePull(site_id=s["id"],provider="GA4",start="2026-01-01",end="2026-01-02",authorized=True)
+        async def inline(fn,*args):return fn(*args)
+        with patch("ztin.sync.configured",return_value=True),patch("ztin.sync.credential",return_value="fixture-token"),patch("ztin.sync.request_report",return_value=[("sessions","observed",69,"2026-01-01","2026-01-02","Mock GA4")]) as report,patch("ztin.sync.run_in_threadpool",inline):
+            with self.assertRaises(HTTPException) as denied:self.call("stored_google_pull",item,2)
+            self.assertEqual(denied.exception.status_code,404)
+            report.assert_not_called()
+            first=self.call("stored_google_pull",item,1)
+            second=self.call("stored_google_pull",item,1)
+            self.assertEqual((first["imported"],second["duplicates"]),(1,1))
+            self.assertEqual(self.call("metrics",s["id"],1)[0]["value"],69)
+            self.assertEqual(self.call("schedules",1),[])
+        with patch("ztin.sync.configured",return_value=False):
+            with self.assertRaises(HTTPException) as missing:self.call("stored_google_pull",item,1)
+            self.assertEqual(missing.exception.status_code,503)
+
+    def test_stored_google_pull_dates(self):
+        today=date(2026,12,26)
+        def item(**values):
+            return StoredGooglePull(site_id=1,provider=values.pop("provider","GA4"),authorized=values.pop("authorized",True),**values)
+        self.assertEqual(google_pull_period(item(),today),(date(2026,12,25),date(2026,12,25)))
+        self.assertEqual(google_pull_period(item(provider="Search Console"),today),(date(2026,12,23),date(2026,12,23)))
+        for x in (item(authorized=False),item(provider="Ahrefs"),item(start="2026-01-01"),item(start="2026-12-26",end="2026-12-26"),item(start="2024-01-01",end="2026-12-20"),item(start="2026-12-20",end="2026-12-19")):
+            with self.assertRaises(HTTPException):google_pull_period(x,today)
 
     def test_sync_opt_in_and_periods(self):
         s=self.call("register",SiteInput(name="Sync",url="https://sync.example.org"),1)
