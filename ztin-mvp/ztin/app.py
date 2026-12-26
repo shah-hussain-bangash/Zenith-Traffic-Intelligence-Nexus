@@ -48,7 +48,7 @@ CREATE TABLE IF NOT EXISTS activity(id INTEGER PRIMARY KEY, account_id INTEGER N
 CREATE TABLE IF NOT EXISTS campaigns(id INTEGER PRIMARY KEY, site_id INTEGER NOT NULL REFERENCES sites(id), name TEXT NOT NULL, channel TEXT NOT NULL, objective TEXT NOT NULL, start TEXT NOT NULL, end TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'planned', created TEXT NOT NULL);
 """
 
-CHANNELS = {"Organic search", "Local search", "Organic social", "Earned referrals", "Opt-in email", "Paid search", "Paid social", "Content and AI discovery", "Website QA"}
+CHANNELS = {"Organic search", "Local search", "Organic social", "Earned referrals", "Opt-in email", "Paid search", "Paid social", "Content and AI discovery", "Website QA", "Website test visits"}
 COOKIE = "ztin_session"
 SESSION_SECONDS = 8 * 3600
 

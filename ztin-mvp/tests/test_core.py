@@ -237,6 +237,42 @@ class CoreTest(unittest.TestCase):
             self.assertEqual(self.call("qa_jobs",999)["jobs"],[])
             self.assertEqual(json.loads(self.call("report",site["id"],1).body)["metrics"],[])
 
+    def test_page_visit_job_opt_in_and_separate_evidence(self):
+        from ztin.qa import QASchedule,DUBAI
+        from datetime import datetime,timedelta
+        today=datetime.now(DUBAI).date()
+        site=self.call("register",SiteInput(name="Page test",url="https://example.org"),1)
+        plan=self.call("create_campaign",CampaignInput(site_id=site["id"],name="Page test",channel="Website test visits",objective="Validate homepage response",start=today,end=today+timedelta(days=1),target=1),1)
+        cid=plan["id"]
+        with patch.dict(os.environ,{"ZTIN_QA_WORKER":"1","ZTIN_QA_ALLOWED_HOSTS":"example.org","ZTIN_QA_PAGE_VISITS":"0"}):
+            with self.assertRaises(HTTPException):self.call("qa_schedule",cid,QASchedule(authorized=True),1)
+        with patch.dict(os.environ,{"ZTIN_QA_WORKER":"1","ZTIN_QA_ALLOWED_HOSTS":"example.org","ZTIN_QA_PAGE_VISITS":"1"}),patch("ztin.qa.page_check",return_value=("ok",200,50,1234,"Homepage")) as visit,patch("ztin.qa.head_check") as head:
+            self.call("qa_schedule",cid,QASchedule(authorized=True),1)
+            self.assertTrue(self.app.state.qa_tick())
+            self.assertFalse(self.app.state.qa_tick())
+            visit.assert_called_once_with("https://example.org");head.assert_not_called()
+            r=self.call("qa_checks",cid,1)[0]
+            self.assertEqual((r["method"],r["sample_bytes"],r["page_title"]),("GET",1234,"Homepage"))
+            self.assertEqual(self.call("qa_jobs",1)["jobs"][0]["state"],"completed")
+            self.assertEqual(json.loads(self.call("report",site["id"],1).body)["metrics"],[])
+
+    def test_page_visit_http_get_reads_html_without_following_redirect(self):
+        from ztin.qa import page_check
+        with patch.dict(os.environ,{"ZTIN_QA_ALLOWED_HOSTS":"example.org","ZTIN_QA_PAGE_VISITS":"1"}),patch("ztin.qa.public_address",return_value="93.184.216.34"),patch("ztin.qa.http.client.HTTPSConnection") as cls:
+            conn=cls.return_value;res=conn.getresponse.return_value
+            res.status=200
+            res.getheader.side_effect=lambda name,default: "text/html" if name=="Content-Type" else default
+            html=b"<html><head><title>Test &amp; page</title></head><body><script>alert(1)</script></body></html>"
+            res.read1.side_effect=[html,b""]
+            result=page_check("https://example.org")
+            self.assertEqual((result[0],result[1],result[3],result[4]),("ok",200,len(html),"Test & page"))
+            self.assertEqual(conn.request.call_args.args,("GET","/"))
+            self.assertIn("ZTIN-Authorized-PageTest",conn.request.call_args.kwargs["headers"]["User-Agent"])
+            res.status=302;res.read1.reset_mock()
+            self.assertEqual(page_check("https://example.org")[:2],("redirect",302))
+            res.read1.assert_not_called()
+            self.assertEqual(conn.request.call_count,2)
+
     def test_qa_target_validation_and_dns_block(self):
         from ztin.qa import allowed_host, public_address, head_check
         with patch.dict(os.environ,{"ZTIN_QA_ALLOWED_HOSTS":"example.org,127.0.0.1"}):

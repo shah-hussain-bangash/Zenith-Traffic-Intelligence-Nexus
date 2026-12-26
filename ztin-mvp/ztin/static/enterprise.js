@@ -38,6 +38,7 @@ q("audienceImport").onsubmit=run(async e=>{e.preventDefault();const f=filters(),
 let step=0,furthest=0;
 const wizard=q("campaignForm"),panels=[...wizard.querySelectorAll("[data-panel]")],steps=[...wizard.querySelectorAll("[data-step]")],fields=wizard.elements;
 const types=[
+["Website test visits","Automated page test visits","Scheduled identifiable HTTPS page loads on authorized websites"],
 ["Organic search","Search visibility","SEO content and landing-page improvements"],
 ["Local search","Local discovery","Improve business profile and local pages"],
 ["Organic social","Social outreach","Publish useful content to real audiences"],
@@ -52,7 +53,8 @@ const presets=[
 ["New website","Establish baseline measurement and improve landing pages",""],
 ["Property launch","Promote relevant property information to prospective investors","Dubai property investors; Arabic and English"],
 ["Local business","Improve local visibility and relevant landing pages","Local customers and UAE residents"],
-["Tracking check","Verify analytics in a separate test property","Authorized synthetic QA only; exclude from production reports"]
+["Tracking check","Verify availability and tracking configuration","Authorized synthetic QA only; exclude from production reports"],
+["Page test","Load the authorized homepage and record HTTP and HTML evidence","Authorized synthetic page tests only; no production analytics events"]
 ];
 function tile(title,desc,fn){const b=n("button",undefined,"secondary campaign-tile");b.type="button";b.append(n("strong",title),n("small",desc));b.onclick=fn;return b}
 function chooseCampaignType(value){
@@ -69,13 +71,13 @@ q("campaignTypes").replaceChildren(...types.map(([value,title,desc])=>{
  b.append(n("span","Select and continue ›","campaign-tile-action"));
  return b;
 }));
-q("campaignPresets").replaceChildren(...presets.map(([title,objective,audience],i)=>tile(title,objective,()=>{if(i===3)fields.channel.value="Website QA";else if(fields.channel.value==="Website QA")fields.channel.value="Organic search";fields.objective.value=objective;fields.audience.value=audience;updateCampaignPreview()})));
+q("campaignPresets").replaceChildren(...presets.map(([title,objective,audience],i)=>tile(title,objective,()=>{if(i===4)fields.channel.value="Website test visits";else if(i===3&&fields.channel.value!=="Website test visits")fields.channel.value="Website QA";fields.objective.value=objective;fields.audience.value=audience;updateCampaignPreview()})));
 function campaignSite(){return fields.site_id.selectedOptions[0]}
 function updateCampaignPreview(){
  const d=form(wizard),option=campaignSite(),row=portfolioRows.find(r=>String(r.id)===d.site_id),url=option?.dataset.url||row?.url||"";
- const qa=d.channel==="Website QA";
+ const pageTest=d.channel==="Website test visits",qa=d.channel==="Website QA"||pageTest;
  q("campaignTypeContinue").disabled=!d.channel;
- q("campaignGoalLabel").textContent=qa?"Planned QA checks (goal)":"Target qualified visits (goal)";
+ q("campaignGoalLabel").textContent=pageTest?"Planned test visits (goal)":qa?"Planned QA checks (goal)":"Target qualified visits (goal)";
  q("campaignAudienceHint").textContent=qa?"Describe the authorized pages and checks. Use separate test analytics.":"Specify the audience, geography and language you want to reach.";
  q("campaignSiteUrl").textContent=url||"Select a website";
  q("campaignProperty").textContent=row?.ga4_property||"No saved reference found";
@@ -84,7 +86,7 @@ function updateCampaignPreview(){
  let tracking=url||"Choose a website first";
  if(url){try{const u=new URL(url);for(const key of ["utm_source","utm_medium","utm_campaign"])if(d[key])u.searchParams.set(key,d[key]);tracking=u.href}catch{}}
  q("campaignTrackingPreview").textContent=tracking;
- const summary=[["Channel",d.channel],["Website",url],["Goal",d.target+" "+(qa?"planned checks":"target visits")],["Schedule",d.start&&d.end?d.start+" to "+d.end:""],["Budget",money(d.budget||0,d.currency||"AED")],["Audience",d.audience],["Tracking",d.utm_source||d.utm_medium||d.utm_campaign?tracking:"No custom UTM"],["Objective",d.objective]];
+ const summary=[["Channel",d.channel],["Website",url],["Goal",d.target+" "+(pageTest?"planned test visits":qa?"planned checks":"target visits")],["Schedule",d.start&&d.end?d.start+" to "+d.end:""],["Budget",money(d.budget||0,d.currency||"AED")],["Audience",d.audience],["Tracking",d.utm_source||d.utm_medium||d.utm_campaign?tracking:"No custom UTM"],["Objective",d.objective]];
  q("campaignPreviewDetails").replaceChildren(...summary.map(([label,value])=>{const item=n("div");item.append(n("dt",label),n("dd",value||"Not set"));return item}));
  q("campaignReview").replaceChildren(...[["Campaign name",d.name],...summary].map(([label,value])=>{const item=n("div");item.append(n("small",label),n("strong",value||"Not set"));return item}));
 }
