@@ -522,12 +522,12 @@ def create_app(db_path: Path | str | None = None):
 
     @app.get("/static/{filename}", include_in_schema=False)
     async def static_file(filename: str):
-        media = {"style.css": "text/css", "app.js": "application/javascript", "marketing.css":"text/css", "auth.js":"application/javascript", "portal.js":"application/javascript", "marketing.js":"application/javascript", "enterprise.js":"application/javascript", "enterprise.css":"text/css", "refresh.css":"text/css", "refresh.js":"application/javascript", "operations.js":"application/javascript", "hero-city.jpg":"image/jpeg", "growth-studio.jpg":"image/jpeg"}
+        media = {"style.css": "text/css", "app.js": "application/javascript", "marketing.css":"text/css", "auth.js":"application/javascript", "portal.js":"application/javascript", "marketing.js":"application/javascript", "enterprise.js":"application/javascript", "enterprise.css":"text/css", "refresh.css":"text/css", "refresh.js":"application/javascript", "operations.js":"application/javascript", "analytics.js":"application/javascript", "analytics.css":"text/css", "hero-city.jpg":"image/jpeg", "growth-studio.jpg":"image/jpeg"}
         if filename not in media:
             raise HTTPException(404, "File not found")
         if media[filename] == "image/jpeg":
             return Response((STATIC / filename).read_bytes(), media_type=media[filename], headers={"Cache-Control":"public, max-age=3600"})
-        return Response((STATIC / filename).read_text(encoding="utf-8-sig"), media_type=media[filename])
+        return Response((STATIC / filename).read_text(encoding="utf-8-sig"), media_type=media[filename], headers={"Cache-Control":"no-store"})
     install_enterprise(app,db,site,log,require_user,now,SiteInput)
     install_providers(app,db,site,log,require_user,now)
     install_security(app,db,log,require_user,password_matches,now)
