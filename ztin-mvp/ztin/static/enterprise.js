@@ -35,11 +35,63 @@ async function loadAudience(){const revision=++audienceRevision;const id=q("sele
 }
 af.onsubmit=run(async e=>{e.preventDefault();await loadAudience()});
 q("audienceImport").onsubmit=run(async e=>{e.preventDefault();const f=filters(),result=await req("/api/audience/import",{...form(e.target),site_id:sid(),source:f.source,metric:f.metric,dimension:f.dimension});e.target.reset();await loadAudience();say(result.added+" rows imported; "+result.duplicates+" duplicates skipped.")});
-let step=0;
-const wizard=q("campaignForm"),panels=[...wizard.querySelectorAll("[data-panel]")],steps=[...wizard.querySelectorAll("[data-step]")];
-function setStep(next){step=Math.max(0,Math.min(2,next));panels.forEach((p,i)=>p.hidden=i!==step);steps.forEach((b,i)=>{b.classList.toggle("current",i===step);b.setAttribute("aria-current",i===step?"step":"false")});q("wizardBack").disabled=step===0;q("wizardNext").hidden=step===2;q("wizardSubmit").hidden=step!==2;const d=form(wizard);q("campaignReview").textContent=[d.name,d.channel,d.objective,d.audience,d.start&&d.end?d.start+" to "+d.end:"",money(d.budget||0,d.currency||"AED")+" budget",d.target+" target visits (goal only)"].filter(Boolean).join(" · ");}
-function checkPanel(){for(const field of panels[step].querySelectorAll("input,select,textarea"))if(!field.reportValidity())return false;return true}
-q("wizardNext").onclick=()=>{if(checkPanel())setStep(step+1)};q("wizardBack").onclick=()=>setStep(step-1);steps.forEach((b,i)=>b.onclick=()=>{if(i<=step)setStep(i);else if(i===step+1&&checkPanel())setStep(i)});wizard.addEventListener("input",()=>{if(step===2)setStep(2)});document.addEventListener("ztin-campaign-saved",()=>setStep(0));setStep(0);
+let step=0,furthest=0;
+const wizard=q("campaignForm"),panels=[...wizard.querySelectorAll("[data-panel]")],steps=[...wizard.querySelectorAll("[data-step]")],fields=wizard.elements;
+const types=[
+["Organic search","Search visibility","SEO content and landing-page improvements"],
+["Local search","Local discovery","Improve business profile and local pages"],
+["Organic social","Social outreach","Publish useful content to real audiences"],
+["Earned referrals","Partner referrals","Coordinate relevant partner links"],
+["Opt-in email","Email outreach","Send to consenting subscribers"],
+["Paid search","Search advertising","Plan a genuine paid search campaign"],
+["Paid social","Social advertising","Plan sponsored audience acquisition"],
+["Content and AI discovery","Content distribution","Publish helpful articles and resources"],
+["Website QA","Website monitoring plan","Plan authorized tracking and availability checks; no production traffic inflation"]
+];
+const presets=[
+["New website","Establish baseline measurement and improve landing pages",""],
+["Property launch","Promote relevant property information to prospective investors","Dubai property investors; Arabic and English"],
+["Local business","Improve local visibility and relevant landing pages","Local customers and UAE residents"],
+["Tracking check","Verify analytics in a separate test property","Authorized synthetic QA only; exclude from production reports"]
+];
+function tile(title,desc,fn){const b=n("button",undefined,"secondary campaign-tile");b.type="button";b.append(n("strong",title),n("small",desc));b.onclick=fn;return b}
+q("campaignTypes").replaceChildren(...types.map(([value,title,desc])=>{const b=tile(title,desc,()=>{fields.channel.value=value;updateCampaignPreview();});b.dataset.channel=value;return b}));
+q("campaignPresets").replaceChildren(...presets.map(([title,objective,audience],i)=>tile(title,objective,()=>{if(i===3)fields.channel.value="Website QA";else if(fields.channel.value==="Website QA")fields.channel.value="Organic search";fields.objective.value=objective;fields.audience.value=audience;updateCampaignPreview()})));
+function campaignSite(){return fields.site_id.selectedOptions[0]}
+function updateCampaignPreview(){
+ const d=form(wizard),option=campaignSite(),row=portfolioRows.find(r=>String(r.id)===d.site_id),url=option?.dataset.url||row?.url||"";
+ const qa=d.channel==="Website QA";
+ q("campaignGoalLabel").textContent=qa?"Planned QA checks (goal)":"Target qualified visits (goal)";
+ q("campaignAudienceHint").textContent=qa?"Describe the authorized pages and checks. Use separate test analytics.":"Specify the audience, geography and language you want to reach.";
+ q("campaignSiteUrl").textContent=url||"Select a website";
+ q("campaignProperty").textContent=row?.ga4_property||"No saved reference found";
+ q("campaignPreviewName").textContent=d.name||"Untitled campaign";
+ for(const b of q("campaignTypes").children){const active=b.dataset.channel===d.channel;b.classList.toggle("chosen",active);b.setAttribute("aria-pressed",String(active))}
+ let tracking=url||"Choose a website first";
+ if(url){try{const u=new URL(url);for(const key of ["utm_source","utm_medium","utm_campaign"])if(d[key])u.searchParams.set(key,d[key]);tracking=u.href}catch{}}
+ q("campaignTrackingPreview").textContent=tracking;
+ const summary=[["Channel",d.channel],["Website",url],["Goal",d.target+" "+(qa?"planned checks":"target visits")],["Schedule",d.start&&d.end?d.start+" to "+d.end:""],["Budget",money(d.budget||0,d.currency||"AED")],["Audience",d.audience],["Tracking",d.utm_source||d.utm_medium||d.utm_campaign?tracking:"No custom UTM"],["Objective",d.objective]];
+ q("campaignPreviewDetails").replaceChildren(...summary.map(([label,value])=>{const item=n("div");item.append(n("dt",label),n("dd",value||"Not set"));return item}));
+ q("campaignReview").replaceChildren(...[["Campaign name",d.name],...summary].map(([label,value])=>{const item=n("div");item.append(n("small",label),n("strong",value||"Not set"));return item}));
+}
+function checkPanel(index=step){for(const field of panels[index].querySelectorAll("input,select,textarea"))if(!field.reportValidity())return false;return true}
+fields.end.addEventListener("input",()=>fields.end.setCustomValidity(""));
+fields.start.addEventListener("input",()=>fields.end.setCustomValidity(""));
+function setStep(next){step=Math.max(0,Math.min(panels.length-1,next));furthest=Math.max(furthest,step);panels.forEach((p,i)=>p.hidden=i!==step);steps.forEach((b,i)=>{b.classList.toggle("current",i===step);b.classList.toggle("done",i<step);b.disabled=i>furthest;b.setAttribute("aria-current",i===step?"step":"false")});q("wizardBack").disabled=step===0;q("wizardNext").hidden=step===panels.length-1;q("wizardSubmit").hidden=step!==panels.length-1;updateCampaignPreview()}
+function validateStep(){fields.end.setCustomValidity(fields.start.value&&fields.end.value&&fields.end.value<fields.start.value?"End date must be on or after start date.":"");return checkPanel()}
+function openCampaign(){wizard.reset();const active=q("selected").value;if([...fields.site_id.options].some(o=>o.value===active))fields.site_id.value=active;furthest=0;q("campaignHome").hidden=true;q("campaignSetup").hidden=false;setStep(0);loadPortfolio().then(updateCampaignPreview).catch(()=>{});}
+function closeCampaign(){q("campaignSetup").hidden=true;q("campaignHome").hidden=false;furthest=0;setStep(0)}
+q("campaignNew").onclick=openCampaign;
+q("campaignExit").onclick=()=>{if(confirm("Discard this unsaved campaign draft?"))closeCampaign()};
+q("wizardNext").onclick=()=>{if(validateStep())setStep(step+1)};
+q("wizardBack").onclick=()=>setStep(step-1);
+steps.forEach((b,i)=>b.onclick=()=>{if(i<=step)setStep(i);else if(i<=furthest&&validateStep())setStep(i)});
+wizard.addEventListener("input",updateCampaignPreview);
+wizard.addEventListener("change",()=>{if(!fields.name.value&&fields.site_id.value)fields.name.value=campaignSite()?.textContent+" campaign";updateCampaignPreview()});
+wizard.addEventListener("submit",e=>{if(step!==panels.length-1){e.preventDefault();e.stopImmediatePropagation();return}for(let i=0;i<panels.length-1;i++){setStep(i);if(!validateStep()){e.preventDefault();e.stopImmediatePropagation();return}}setStep(panels.length-1)},true);
+document.addEventListener("ztin-campaign-site-options",updateCampaignPreview);
+document.addEventListener("ztin-campaign-saved",()=>{closeCampaign()});
+setStep(0);
 async function loadUsage(){const d=await req("/api/usage");q("usageCards").replaceChildren(...[["Websites",d.websites],["Observations",d.observations],["Audience rows",d.audience_rows],["Campaign plans",d.plans],["Open tickets",d.tickets]].map(([label,val])=>{const c=n("article",undefined,"card metric-card");c.append(n("small",label),n("strong",String(val)));return c}))}
 function calc(){q("budgetResult").textContent=money(Math.max(0,Number(q("budgetAmount").value)||0)/Math.max(1,Number(q("budgetSites").value)||1))+" / website"}
 q("budgetAmount").oninput=calc;q("budgetSites").oninput=calc;calc();

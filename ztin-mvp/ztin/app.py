@@ -46,7 +46,7 @@ CREATE TABLE IF NOT EXISTS activity(id INTEGER PRIMARY KEY, account_id INTEGER N
 CREATE TABLE IF NOT EXISTS campaigns(id INTEGER PRIMARY KEY, site_id INTEGER NOT NULL REFERENCES sites(id), name TEXT NOT NULL, channel TEXT NOT NULL, objective TEXT NOT NULL, start TEXT NOT NULL, end TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'planned', created TEXT NOT NULL);
 """
 
-CHANNELS = {"Organic search", "Local search", "Organic social", "Earned referrals", "Opt-in email", "Paid search", "Paid social", "Content and AI discovery"}
+CHANNELS = {"Organic search", "Local search", "Organic social", "Earned referrals", "Opt-in email", "Paid search", "Paid social", "Content and AI discovery", "Website QA"}
 COOKIE = "ztin_session"
 SESSION_SECONDS = 8 * 3600
 
@@ -522,7 +522,7 @@ def create_app(db_path: Path | str | None = None):
 
     @app.get("/static/{filename}", include_in_schema=False)
     async def static_file(filename: str):
-        media = {"style.css": "text/css", "app.js": "application/javascript", "marketing.css":"text/css", "auth.js":"application/javascript", "portal.js":"application/javascript", "marketing.js":"application/javascript", "enterprise.js":"application/javascript", "enterprise.css":"text/css", "refresh.css":"text/css", "refresh.js":"application/javascript", "operations.js":"application/javascript", "analytics.js":"application/javascript", "world-map-data.js":"application/javascript", "analytics.css":"text/css", "hero-city.jpg":"image/jpeg", "growth-studio.jpg":"image/jpeg"}
+        media = {"style.css": "text/css", "app.js": "application/javascript", "marketing.css":"text/css", "auth.js":"application/javascript", "portal.js":"application/javascript", "marketing.js":"application/javascript", "enterprise.js":"application/javascript", "enterprise.css":"text/css", "refresh.css":"text/css", "refresh.js":"application/javascript", "operations.js":"application/javascript", "analytics.js":"application/javascript", "world-map-data.js":"application/javascript", "analytics.css":"text/css", "campaigns.css":"text/css", "hero-city.jpg":"image/jpeg", "growth-studio.jpg":"image/jpeg"}
         if filename not in media:
             raise HTTPException(404, "File not found")
         if media[filename] == "image/jpeg":

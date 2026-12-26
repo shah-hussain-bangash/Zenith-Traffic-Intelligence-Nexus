@@ -95,6 +95,10 @@ class CoreTest(unittest.TestCase):
         assets=set(re.findall(r'(?:src|href)="/static/([^"]+)"',html))
         self.assertIn("analytics.js",assets)
         self.assertIn("analytics.css",assets)
+        self.assertIn("campaigns.css",assets)
+        for element in ("campaignNew","campaignHome","campaignSetup","campaignPreviewDetails","campaignList"):
+            self.assertIn(f'id="{element}"',html)
+        self.assertEqual(len(re.findall(r'data-panel="[0-5]"',html)),6)
         self.assertIn('id="analyticsKpis"',html)
         for name in assets:
             response=self.call("static_file",name)
@@ -167,6 +171,15 @@ class CoreTest(unittest.TestCase):
         data=self.call("audience",demo["id"],"GA4","sessions","daily",date(2026,12,1),date(2026,12,31),1)
         self.assertTrue(data["demo"])
         self.assertEqual(sum(r["value"] for r in data["rows"]),920)
+
+    def test_website_qa_campaign_is_planning_only(self):
+        site=self.call("register",SiteInput(name="QA website",url="https://example.org"),1)
+        item=CampaignInput(site_id=site["id"],name="Authorized QA",channel="Website QA",objective="Verify separate test analytics",start="2026-12-26",end="2026-12-27",target=3)
+        campaign=self.call("create_campaign",item,1)
+        self.assertEqual(campaign["status"],"planned")
+        saved=self.call("campaigns",1)[0]
+        self.assertEqual(saved["channel"],"Website QA")
+        self.assertEqual(saved["target"],3)
 
     def test_enterprise_campaign_support_and_usage(self):
         s=self.call("register",SiteInput(name="Test",url="https://example.org"),1)
