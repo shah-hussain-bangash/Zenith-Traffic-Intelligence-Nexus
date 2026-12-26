@@ -31,3 +31,45 @@ body.light-portal{color-scheme:light;--bg:#f8fafc;--panel:#ffffff;--line:#e2e8f0
 .light-portal .sidebar .navlink.active:before{background:#d4af37}
 .light-portal .panel input:focus,.light-portal .panel select:focus,.light-portal .enterprise-form textarea:focus{border-color:#2563eb}
 @media(max-width:540px){.marketing .nav nav{background:#fff}}
+
+/* Public discovery and audience planning — Zenith enterprise system. */
+.marketing .growth-product-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.marketing .growth-product{display:flex;flex-direction:column;gap:13px;padding:26px;background:#fff;border:1px solid #dbe4f0;border-radius:20px;box-shadow:0 12px 30px #0f172a08}
+.marketing .growth-product:first-child{background:linear-gradient(145deg,#eff6ff,#fff);border-color:#bfdbfe}
+.marketing .growth-product h3,.marketing .market-results h3{font-size:23px;line-height:1.2;color:#0f172a}
+.marketing .growth-product p,.marketing .growth-product li{color:#475569}
+.marketing .growth-product ul,.marketing .growth-access ul{padding-left:20px;line-height:1.9;margin:0 0 8px}
+.marketing .growth-product li::marker{color:#2563eb}
+.marketing .growth-product a{margin-top:auto;align-self:flex-start}
+.marketing .market-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+.marketing .market-form,.marketing .market-results{padding:28px;border:1px solid #dbe4f0;border-radius:20px;background:#fff;display:grid;gap:13px;align-content:start;min-width:0}
+.marketing .market-form label{font-size:13px;font-weight:700;color:#334155}
+.marketing .market-form input,.marketing .market-form select{width:100%;min-width:0;padding:12px 13px;border-radius:9px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font:inherit}
+.marketing .market-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.marketing .market-fields label{display:grid;gap:5px}
+.marketing .market-note{font-size:13px;color:#475569;line-height:1.65}
+.marketing .market-form button{justify-self:start}
+.marketing .market-results{background:radial-gradient(ellipse at top right,#143a64,#0f172a 68%);border-color:#1e3a5f;color:#cbd5e1}
+.marketing .market-results h3{color:#f8fafc;font-size:30px;overflow-wrap:anywhere}
+.marketing .market-eyebrow{font-size:11px;letter-spacing:.05em;color:#67e8f9;font-weight:700}
+.marketing .market-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.marketing .market-kpis>div{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:15px;min-width:0}
+.marketing .market-kpis small{display:block;font-size:11px;color:#cbd5e1}
+.marketing .market-kpis strong{display:block;color:#f5df9e;font-size:23px;line-height:1.4;overflow-wrap:anywhere}
+.marketing .market-results .primary{background:#d4af37;border-color:#d4af37;color:#0f172a;justify-self:start}
+.marketing .market-results .primary:hover{background:#e6c65c}
+.marketing .measurement-table-wrap{overflow:auto;background:#fff;border-radius:17px;border:1px solid #dbe4f0}
+.marketing .measurement-table{border-collapse:collapse;width:100%;min-width:660px;text-align:left}
+.marketing .measurement-table th,.marketing .measurement-table td{padding:17px 20px;border-bottom:1px solid #e2e8f0}
+.marketing .measurement-table th{color:#0f172a;background:#eff6ff;font-size:13px}
+.marketing .measurement-table td{font-size:14px;color:#475569}
+.marketing .measurement-table td strong{color:#0f172a}
+.marketing .measurement-table tbody tr:last-child td{border-bottom:0}
+.marketing .measurement-detail .market-note{margin:12px 0}
+.marketing .growth-access{display:grid;grid-template-columns:1.4fr 1fr;gap:25px;align-items:start;border-radius:20px;background:#eff6ff;padding:30px;border:1px solid #bfdbfe}
+.marketing .growth-access p{margin:10px 0;color:#475569}
+.marketing .growth-access-links{display:flex;gap:8px;flex-wrap:wrap;margin-top:15px}
+.marketing .growth-access h3{margin-bottom:10px;color:#0f172a}
+.marketing .growth-access li{color:#334155}
+@media(max-width:900px){.marketing .growth-product-grid{grid-template-columns:1fr}.marketing .market-layout,.marketing .growth-access{grid-template-columns:1fr}}
+@media(max-width:540px){.marketing .growth-product,.marketing .market-form,.marketing .market-results,.marketing .growth-access{padding:19px}.marketing .market-kpis strong{font-size:19px}.marketing .market-fields{grid-template-columns:1fr}}
