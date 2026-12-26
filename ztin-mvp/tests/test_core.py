@@ -290,6 +290,40 @@ class CoreTest(unittest.TestCase):
             self.assertEqual(self.call("qa_jobs",1)["jobs"][0]["state"],"completed")
             self.assertEqual(json.loads(self.call("report",site["id"],1).body)["metrics"],[])
 
+    def test_browser_outline_removes_active_content(self):
+        from ztin.browser_snapshot import inert_document
+        raw = '<head><script>secret()</script></head><body><h1 onclick="bad()">Hello &amp; welcome</h1><p>&lt;script&gt;unsafe&lt;/script&gt;</p><img src="https://tracker.example/pixel"><a href="https://evil.example">Link</a><iframe src="http://localhost/">hidden</iframe><style>body{color:red}</style></body>'
+        document,headings,links,blocks=inert_document(raw)
+        self.assertEqual((headings,links),(1,1))
+        self.assertGreaterEqual(blocks,2)
+        self.assertIn("Hello &amp; welcome",document)
+        self.assertIn("&lt;script&gt;unsafe&lt;/script&gt;",document)
+        for forbidden in ("onclick","tracker.example","evil.example","localhost","secret()","color:red","hidden"):
+            self.assertNotIn(forbidden,document)
+
+    def test_browser_outline_scheduled_separate_evidence(self):
+        from ztin.qa import QASchedule,DUBAI
+        from datetime import datetime,timedelta
+        today=datetime.now(DUBAI).date()
+        site=self.call("register",SiteInput(name="Outline test",url="https://example.org"),1)
+        cid=self.call("create_campaign",CampaignInput(site_id=site["id"],name="Outline test",channel="Website test visits",objective="Check inert browser outline",start=today,end=today+timedelta(days=1),target=1),1)["id"]
+        opts={"ZTIN_QA_WORKER":"1","ZTIN_QA_ALLOWED_HOSTS":"example.org","ZTIN_QA_PAGE_VISITS":"1","ZTIN_QA_BROWSER_SNAPSHOT":"0"}
+        with patch.dict(os.environ,opts):
+            with self.assertRaises(HTTPException):self.call("qa_schedule",cid,QASchedule(authorized=True,browser_snapshot=True),1)
+        def simulated_page(url,snapshot_hook):
+            snapshot_hook("<h1>Demo</h1>")
+            return ("ok",200,25,30,"Demo")
+        with patch.dict(os.environ,{**opts,"ZTIN_QA_BROWSER_SNAPSHOT":"1"}),patch("ztin.qa.page_check",side_effect=simulated_page) as page,patch("ztin.qa.render_outline",return_value={"state":"rendered","elapsed_ms":100,"blocks":1}) as renderer:
+            with self.assertRaises(HTTPException):self.call("qa_schedule",cid,QASchedule(authorized=False,browser_snapshot=True),1)
+            self.call("qa_schedule",cid,QASchedule(authorized=True,browser_snapshot=True),1)
+            self.assertTrue(self.app.state.qa_tick())
+            self.assertFalse(self.app.state.qa_tick())
+            page.assert_called_once();renderer.assert_called_once_with("<h1>Demo</h1>")
+            row=self.call("qa_checks",cid,1)[0]
+            self.assertEqual((row["method"],row["result"],row["browser_evidence"]["state"]),("OUTLINE","ok","rendered"))
+            self.assertEqual(self.call("qa_jobs",1)["jobs"][0]["successful"],1)
+            self.assertEqual(self.call("metrics",site["id"],1),[])
+
     def test_page_visit_http_get_reads_html_without_following_redirect(self):
         from ztin.qa import page_check
         with patch.dict(os.environ,{"ZTIN_QA_ALLOWED_HOSTS":"example.org","ZTIN_QA_PAGE_VISITS":"1"}),patch("ztin.qa.public_address",return_value="93.184.216.34"),patch("ztin.qa.http.client.HTTPSConnection") as cls:

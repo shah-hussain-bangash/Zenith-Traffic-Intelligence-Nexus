@@ -41,7 +41,7 @@ function renderCampaigns(){
     if(isQA(c)){
       const job=qaState.jobs.find(j=>j.id===c.id);
       if(job?.state){
-        status.append(node("small","QA: "+job.state));
+        status.append(node("small",(job.method==="OUTLINE"?"Browser outline QA: ":"QA: ")+job.state));
         goal.append(node("small",job.completed+" of "+job.target+" attempts · "+job.successful+" successful"));
         if(["scheduled","running"].includes(job.state))dates.append(node("small","Earliest next: "+new Date(job.next_run*1000).toLocaleString()));
         for(const [action,label] of (["scheduled","running"].includes(job.state)?[["pause","Pause QA"],["stop","Stop QA"]]:job.state==="paused"?[["resume","Resume QA"],["stop","Stop QA"]]:[])){
@@ -51,6 +51,10 @@ function renderCampaigns(){
       }else if(!["completed","cancelled"].includes(c.status)){
         const visit=c.channel==="Website test visits";const b=node("button",visit?"Schedule test visits":"Schedule QA","");b.type="button";b.disabled=!qaState.worker_enabled||!job?.allowed||(visit&&!qaState.page_visits_enabled);
         b.onclick=guarded(async()=>{if(!confirm("I authorize up to "+c.target+(visit?" identifiable HTTPS GET page loads on ":" identifiable HTTPS HEAD checks on ")+c.site_name+". No analytics events are sent. Continue?"))return;b.disabled=true;try{await request("/api/qa/"+c.id+"/schedule",{authorized:true});say("QA job scheduled (Dubai dates).");await loadCampaigns()}finally{b.disabled=false}});buttons.append(b);
+        if(visit&&qaState.browser_snapshot_enabled){
+          const outline=node("button","Schedule browser outline QA","secondary");outline.type="button";outline.disabled=b.disabled;
+          outline.onclick=guarded(async()=>{if(!confirm("Authorize "+c.target+" identifiable HTTPS GET checks and offline, script-free browser outline renders? No additional visits or analytics events."))return;outline.disabled=true;try{await request("/api/qa/"+c.id+"/schedule",{authorized:true,browser_snapshot:true});say("Browser outline QA scheduled.");await loadCampaigns()}finally{outline.disabled=false}});buttons.append(outline);
+        }
         if(b.disabled)goal.append(node("small",visit&&!qaState.page_visits_enabled?"Enable ZTIN_QA_PAGE_VISITS=1 in .env.local":"Enable QA worker and approve hostname in .env.local"));
       }
     }

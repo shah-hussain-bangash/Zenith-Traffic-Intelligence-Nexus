@@ -1,0 +1,6 @@
+services:
+  ztin:
+    build:
+      context: .
+      args:
+        ZTIN_INSTALL_QA_BROWSER: "1"
