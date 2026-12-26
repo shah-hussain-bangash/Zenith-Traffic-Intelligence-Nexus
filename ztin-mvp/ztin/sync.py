@@ -17,6 +17,23 @@ class ScheduleInput(BaseModel):
     interval_hours:int=Field(ge=24,le=720)
     authorized:bool
 
+class StoredGooglePull(BaseModel):
+    site_id:int=Field(gt=0)
+    provider:str
+    authorized:bool
+    start:date|None=None
+    end:date|None=None
+
+def google_pull_period(item,today=None):
+    if not item.authorized or item.provider not in {"GA4","Search Console"}:
+        raise HTTPException(422,"Select GA4 or Search Console and authorize the read")
+    latest=period(item.provider,today)[1]
+    if item.start is None and item.end is None:
+        return latest,latest
+    if item.start is None or item.end is None or item.start>item.end or (item.end-item.start).days>366 or item.end>latest:
+        raise HTTPException(422,"Choose both dates, at most 367 calendar days, ending on or before "+str(latest))
+    return item.start,item.end
+
 def prefix(site_id,provider):
     return f"ZTIN_SITE_{site_id}_{PROVIDERS[provider]}_"
 
@@ -84,6 +101,45 @@ def install(app,db,site,log,require_user,now):
         finally:
             with db() as c:c.execute("UPDATE sync_jobs SET last_status=?,last_run=?,lease_until=0,next_run=? WHERE id=?",(status,now(),int(time.time())+job["interval_hours"]*3600,job["id"]))
         return True
+
+    manual_google_inflight=set()
+
+    @app.post("/api/sync/google-pull")
+    async def stored_google_pull(item:StoredGooglePull,user_id:int=Depends(require_user)):
+        start,end=google_pull_period(item)
+        with db() as c:
+            s=site(c,item.site_id,user_id)
+            if s["demo"]:raise HTTPException(409,"Demo sites cannot connect to providers")
+            url=s["url"]
+            p=c.execute("SELECT * FROM site_profiles WHERE site_id=?",(item.site_id,)).fetchone()
+            profile=dict(p) if p else {}
+        if not configured(item.site_id,item.provider):
+            raise HTTPException(503,"Operator must configure per-website Google credentials first")
+        key=(item.site_id,item.provider)
+        if key in manual_google_inflight:
+            raise HTTPException(409,"A Google report is already running for this website and provider")
+        manual_google_inflight.add(key)
+        try:
+            def pull():
+                with httpx.Client(timeout=20,follow_redirects=False,trust_env=False) as client:
+                    token=credential(client,item.site_id,item.provider)
+                    report=PullInput(site_id=item.site_id,provider=item.provider,start=start,end=end,credential=token,authorized=True)
+                    return request_report(client,report,url,profile)
+            rows=await run_in_threadpool(pull)
+            with db() as c:
+                current=site(c,item.site_id,user_id)
+                p=c.execute("SELECT * FROM site_profiles WHERE site_id=?",(item.site_id,)).fetchone()
+                active=c.execute("SELECT disabled FROM accounts WHERE id=?",(user_id,)).fetchone()
+                if current["demo"] or current["url"]!=url or (dict(p) if p else {})!=profile or not active or active["disabled"]:
+                    raise HTTPException(409,"Website or account configuration changed; retry after checking settings")
+                added=0
+                for m,k,v,st,en,e in rows:
+                    added+=c.execute("INSERT OR IGNORE INTO metrics(site_id,source,metric,kind,value,start,end,evidence,created) VALUES(?,?,?,?,?,?,?,?,?)",(item.site_id,item.provider,m,k,v,st,en,e[:300],now())).rowcount
+                c.execute("INSERT INTO provider_pulls(site_id,provider,imported,created) VALUES(?,?,?,?)",(item.site_id,item.provider,added,now()))
+                log(c,user_id,"sync.manual",f"{item.provider}: {added} observations")
+            return {"provider":item.provider,"start":str(start),"end":str(end),"imported":added,"duplicates":len(rows)-added,"returned":len(rows)}
+        finally:
+            manual_google_inflight.discard(key)
 
     @app.get("/api/sync")
     async def schedules(user_id:int=Depends(require_user)):
