@@ -5,6 +5,7 @@ import re
 import json
 import time
 from datetime import date, timedelta
+from urllib.parse import urlsplit
 from contextlib import suppress
 import httpx
 from fastapi import Depends, HTTPException
@@ -93,7 +94,37 @@ def install(app,db,site,log,require_user,now):
         c.executescript("""
         CREATE TABLE IF NOT EXISTS sync_jobs(id INTEGER PRIMARY KEY,site_id INTEGER NOT NULL REFERENCES sites(id),provider TEXT NOT NULL,interval_hours INTEGER NOT NULL,enabled INTEGER NOT NULL DEFAULT 1,next_run INTEGER NOT NULL,last_status TEXT NOT NULL DEFAULT 'pending',last_run TEXT,lease_until INTEGER NOT NULL DEFAULT 0,UNIQUE(site_id,provider));
         CREATE TABLE IF NOT EXISTS advanced_ga4_reports(id INTEGER PRIMARY KEY,site_id INTEGER NOT NULL REFERENCES sites(id),start TEXT NOT NULL,end TEXT NOT NULL,payload TEXT NOT NULL,created TEXT NOT NULL,UNIQUE(site_id,start,end));
+        CREATE TABLE IF NOT EXISTS portfolio_search_reports(site_id INTEGER NOT NULL REFERENCES sites(id),start TEXT NOT NULL,end TEXT NOT NULL,property TEXT NOT NULL,totals TEXT NOT NULL,created TEXT NOT NULL,PRIMARY KEY(site_id,start,end));
+        CREATE INDEX IF NOT EXISTS idx_advanced_latest ON advanced_ga4_reports(site_id,created DESC,id DESC);
+        CREATE INDEX IF NOT EXISTS idx_portfolio_search_latest ON portfolio_search_reports(site_id,created DESC);
         """)
+    @app.get("/api/portfolio/intelligence")
+    async def portfolio_intelligence(start:date,end:date,user_id:int=Depends(require_user)):
+        if start>end or (end-start).days>90 or end>=date.today():raise HTTPException(422,"Choose an exact period of up to 91 days ending no later than yesterday")
+        result=[];st,en=str(start),str(end)
+        with db() as c:
+            sites=c.execute("""SELECT s.id,s.name,s.url,COALESCE(p.client,'') client,COALESCE(p.ga4_property,'') ga4_property,COALESCE(p.search_property,'') search_property FROM sites s LEFT JOIN site_profiles p ON p.site_id=s.id WHERE s.account_id=? AND s.demo=0 ORDER BY s.name,s.id""",(user_id,)).fetchall()
+            jobs={(r['site_id'],r['provider']):dict(r) for r in c.execute("SELECT j.* FROM sync_jobs j JOIN sites s ON s.id=j.site_id WHERE s.account_id=? AND j.provider IN ('GA4','Search Console')",(user_id,))}
+            for s in sites:
+                sid=s['id'];item={k:s[k] for k in ('id','name','url','client')};item['ga4']=None;item['search']=None;item['providers']={}
+                exact=c.execute("SELECT payload,created FROM advanced_ga4_reports WHERE site_id=? AND start=? AND end=?",(sid,st,en)).fetchone()
+                latest=c.execute("SELECT start,end,created FROM advanced_ga4_reports WHERE site_id=? ORDER BY created DESC,id DESC LIMIT 1",(sid,)).fetchone()
+                item['latest_ga4']=dict(latest) if latest else None
+                if exact:
+                    report=json.loads(exact['payload']);totals=report.get('totals')
+                    if totals is not None and s['ga4_property'] and report.get('property_id')==s['ga4_property'] and report.get('hostname')==urlsplit(s['url']).hostname:
+                        prior=report.get('comparison') or {};previous=prior.get('totals') or {};base=previous.get('sessions');sessions=totals.get('sessions');limited=bool(report.get('totals_limited'))
+                        item['ga4']={**{k:totals.get(k) for k in ('sessions','activeUsers','engagementRate','bounceRate','engagedSessions','screenPageViews')},'limited':limited,'created':exact['created'],'session_change':(sessions-base)/base if sessions is not None and base and not limited and not prior.get('limited') else None}
+                search=c.execute("SELECT * FROM portfolio_search_reports WHERE site_id=? AND start=? AND end=? AND property=?",(sid,st,en,s['search_property'])).fetchone()
+                latest=c.execute("SELECT start,end,created FROM portfolio_search_reports WHERE site_id=? AND property=? ORDER BY created DESC LIMIT 1",(sid,s['search_property'])).fetchone();item['latest_search']=dict(latest) if latest else None
+                if search:
+                    totals=json.loads(search['totals'])
+                    if totals is not None:item['search']={**{k:totals.get(k) for k in ('clicks','impressions','ctr','position')},'created':search['created']}
+                for provider,ref in [('GA4',s['ga4_property']),('Search Console',s['search_property'])]:
+                    source=credential_source(c,sid,provider);ready=configured(source,provider);job=jobs.get((sid,provider));item['providers'][provider]={'reference_saved':bool(ref),'configured':ready,'mode':('shared' if source!=sid else 'direct') if ready else 'not configured','sync':{k:job[k] for k in ('enabled','last_status','last_run','next_run')} if job else None}
+                result.append(item)
+        return {'start':st,'end':en,'sites':result,'worker_configured':os.getenv('ZTIN_SYNC_WORKER')=='1'}
+
     def process_one():
         stamp=int(time.time())
         with db() as c:
@@ -232,8 +263,10 @@ def install(app,db,site,log,require_user,now):
                 p=c.execute("SELECT * FROM site_profiles WHERE site_id=?",(item.site_id,)).fetchone()
                 active=c.execute("SELECT disabled FROM accounts WHERE id=?",(user_id,)).fetchone()
                 if current["demo"] or current["url"]!=selected["url"] or (dict(p) if p else {})!=profile or not active or active["disabled"]:raise HTTPException(409,"Website configuration changed; retry after checking settings")
+                created=now()
+                c.execute("INSERT INTO portfolio_search_reports(site_id,start,end,property,totals,created) VALUES(?,?,?,?,?,?) ON CONFLICT(site_id,start,end) DO UPDATE SET property=excluded.property,totals=excluded.totals,created=excluded.created",(item.site_id,str(item.start),str(item.end),profile.get('search_property',''),json.dumps(report.get('totals')),created))
                 log(c,user_id,"analytics.seo","Search Console SEO report retrieved")
-            return {"report":report,"retrieved":now()}
+            return {"report":report,"retrieved":created}
         finally:manual_google_inflight.discard(key)
 
     realtime_last={}

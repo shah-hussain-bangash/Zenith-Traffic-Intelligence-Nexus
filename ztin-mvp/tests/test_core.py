@@ -440,6 +440,41 @@ class CoreTest(unittest.TestCase):
         with self.assertRaises(HTTPException):self.call('seo_pull',item(False),1)
         self.assertEqual(self.call('metrics',s['id'],1),[])
 
+    def test_portfolio_intelligence_exact_period_and_account_scope(self):
+        a=self.call('register',SiteInput(name='Alpha',url='https://alpha.example.org'),1)
+        b=self.call('register',SiteInput(name='Beta',url='https://beta.example.org'),1)
+        self.call('signup',Registration(name='Other',email='other@example.org',password='long-password-123'))
+        self.call('register',SiteInput(name='Other',url='https://other.example.org'),2)
+        self.call('demo',1)
+        self.call('site_profile',a['id'],SiteProfile(ga4_property='123',search_property='https://alpha.example.org/'),1)
+        self.call('site_profile',b['id'],SiteProfile(ga4_property='456'),1)
+        st,en=date(2026,1,1),date(2026,1,2)
+        item=lambda site:AdvancedInput(site_id=site['id'],start=st,end=en,authorized=True)
+        async def inline(fn,*args):return fn(*args)
+        ga={'property_id':'123','hostname':'alpha.example.org','totals':{'sessions':12,'engagementRate':0.5},'comparison':{'totals':{'sessions':6}}}
+        seo={'totals':{'clicks':0,'impressions':32,'ctr':0,'position':13},'queries':[{'label':'private query'}]}
+        with patch('ztin.sync.validate_window'),patch('ztin.sync.period',return_value=(st,en)),patch('ztin.sync.configured',return_value=True),patch('ztin.sync.credential',return_value='fixture-secret'),patch('ztin.sync.ga4_snapshot',return_value=ga),patch('ztin.sync.seo_snapshot',return_value=seo),patch('ztin.sync.run_in_threadpool',inline):
+            self.call('advanced_pull',item(a),1)
+            self.call('seo_pull',item(a),1)
+            self.call('advanced_pull',item(b),1) # mismatched property/hostname must not compare
+            result=self.call('portfolio_intelligence',st,en,1)
+            self.assertEqual(len(result['sites']),2)
+            alpha,beta=result['sites'];self.assertEqual(alpha['ga4']['sessions'],12);self.assertEqual(alpha['ga4']['session_change'],1)
+            self.assertEqual(alpha['search']['clicks'],0);self.assertIsNone(beta['ga4']);self.assertIsNone(beta['search'])
+            self.assertNotIn('private query',str(result));self.assertNotIn('fixture-secret',str(result))
+            other=self.call('portfolio_intelligence',st,en,2);self.assertEqual([r['name'] for r in other['sites']],['Other'])
+            different=self.call('portfolio_intelligence',st,date(2026,1,3),1);self.assertIsNone(different['sites'][0]['ga4']);self.assertIsNone(different['sites'][0]['search'])
+            self.call('site_profile',a['id'],SiteProfile(ga4_property='999',search_property='https://other.example.org/'),1)
+            changed=self.call('portfolio_intelligence',st,en,1);self.assertIsNone(changed['sites'][0]['ga4']);self.assertIsNone(changed['sites'][0]['search'])
+
+    def test_portfolio_intelligence_320_sites(self):
+        batch=BulkSites(csv_text='name,url\n'+'\n'.join(f'Site {i},https://site{i}.example.org' for i in range(320)))
+        self.assertEqual(self.call('bulk_sites',batch,1)['added'],320)
+        with patch.dict(os.environ,{},clear=True):
+            rows=self.call('portfolio_intelligence',date(2026,1,1),date(2026,1,2),1)['sites']
+        self.assertEqual(len(rows),320)
+        self.assertTrue(all(r['ga4'] is None and r['search'] is None for r in rows))
+
     def test_sync_opt_in_and_periods(self):
         s=self.call("register",SiteInput(name="Sync",url="https://sync.example.org"),1)
         item=ScheduleInput(site_id=s["id"],provider="Ahrefs",interval_hours=24,authorized=True)

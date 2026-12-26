@@ -54,3 +54,55 @@ document.addEventListener("ztin-sites-updated",run(async()=>{await Promise.all([
 window.addEventListener("hashchange",run(async()=>{const h=location.hash;if(h==="#commercial")await loadUsage();if(h==="#developer")await loadKeys();if(h==="#support")await loadTickets();if(h==="#portfolio")await loadPortfolio();if(h==="#intelligence")await loadAudience()}));
 run(async()=>{await Promise.all([loadPortfolio(),loadAudience(),loadUsage(),loadKeys(),loadTickets()])})();
 })();
+(()=> {
+"use strict";
+const q=id=>document.getElementById(id), el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};
+const form=q("portfolioIntelForm"),btn=form.querySelector("button"),status=q("portfolioIntelStatus");
+let data=null,page=0,revision=0;const pageSize=25;
+const day=offset=>{const d=new Date();d.setDate(d.getDate()+offset);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-")};
+form.elements.start.value=day(-30);form.elements.end.value=day(-1);
+const fmt=v=>v===null||v===undefined?"-":Number(v).toLocaleString(undefined,{maximumFractionDigits:2});
+const pct=v=>v===null||v===undefined?"-":fmt(v*100)+"%";
+const metric=(r,m)=>["sessions","engagementRate"].includes(m)?(!r.ga4?.limited?r.ga4?.[m]??null:null):r.search?.[m]??null;
+const rankMetric=()=>q("portfolioIntelMetric").value;
+const getFiltered=()=>{const term=q("portfolioIntelSearch").value.trim().toLowerCase(),filter=q("portfolioIntelFilter").value;return (data?.sites||[]).filter(r=>[r.name,r.url,r.client].join(" ").toLowerCase().includes(term)&&(
+filter==="all"||filter==="ga4"&&r.ga4||filter==="search"&&r.search||filter==="missing"&&(!r.ga4||!r.search)||filter==="unconfigured"&&Object.values(r.providers).some(p=>!p.configured||!p.reference_saved)
+)).sort((a,b)=>{const m=rankMetric(),x=metric(a,m),y=metric(b,m);return x===null?(y===null?a.name.localeCompare(b.name):1):y===null?-1:y-x||a.name.localeCompare(b.name)})};
+function bar(box,label,value,max,display){const row=el("div",undefined,"portfolio-intel-bar"),head=el("div");head.append(el("span",label),el("strong",display));const track=el("div",undefined,"analytics-hbar-track"),fill=el("span",undefined,"analytics-fill teal");fill.style.width=(max>0?Math.min(100,value/max*100):0)+"%";track.append(fill);row.append(head,track);box.append(row)}
+function health(p){return !p.reference_saved?"No reference":!p.configured?"No credentials":p.mode==="shared"?"Shared credentials":"Direct credentials"}
+function syncText(p){const s=p.sync;return !s?"Not scheduled":!s.enabled?"Disabled":!p.configured?"Credentials missing":s.last_status||"Pending"}
+function redraw(){
+    const rows=getFiltered(),m=rankMetric(),box=q("portfolioIntelChart");box.replaceChildren();
+    const ranked=rows.filter(r=>metric(r,m)!==null).slice(0,10),peak=Math.max(0,...ranked.map(r=>metric(r,m)));
+    for(const r of ranked)bar(box,r.name,metric(r,m),peak,m==="engagementRate"?pct(metric(r,m)):fmt(metric(r,m)));
+    if(!ranked.length)box.append(el("p","No comparable reports for this metric.","footnote"));else box.append(el("p","Top "+ranked.length+" websites with exact-period data. Limited GA4 totals excluded from ranking.","footnote"));
+    const n=Math.max(1,Math.ceil(rows.length/pageSize));page=Math.min(page,n-1);
+    q("portfolioIntelRows").replaceChildren(...rows.slice(page*pageSize,(page+1)*pageSize).map(r=>{
+        const tr=el("tr"),site=el("td"),open=el("button",r.name,"secondary portfolio-site-link");open.type="button";open.onclick=()=>{const select=q("selected");if(![...select.options].some(o=>o.value===String(r.id)))return;select.value=String(r.id);select.dispatchEvent(new Event("change",{bubbles:true}));location.hash="#measurement"};site.append(open,el("small",r.url),el("small",r.client||"Unassigned"));tr.append(site);
+        const val=(value,latest,limited=false)=>{const td=el("td",value);if(limited)td.append(el("small","Limited"));if(value==="-"&&latest)td.append(el("small","Last saved: "+latest.start+" to "+latest.end));return td};
+        tr.append(val(fmt(r.ga4?.sessions),r.latest_ga4,r.ga4?.limited),val(pct(r.ga4?.engagementRate),null,r.ga4?.limited),val(r.ga4?.session_change==null?"-":(r.ga4.session_change>0?"+":"")+pct(r.ga4.session_change)),val(fmt(r.search?.clicks),r.latest_search),val(fmt(r.search?.impressions)));
+        const cfg=el("td"),sync=el("td");for(const [p,name] of [["GA4","GA4"],["Search Console","GSC"]]){const h=r.providers[p];cfg.append(el("small",name+": "+health(h)));sync.append(el("small",name+": "+syncText(h)));if(h.sync?.last_run)sync.append(el("small",h.sync.last_run,"footnote"))}tr.append(cfg,sync);return tr
+    }));
+    if(!rows.length){const tr=el("tr"),td=el("td","No matching websites.");td.colSpan=8;tr.append(td);q("portfolioIntelRows").append(tr)}
+    q("portfolioIntelPage").textContent=rows.length?"Showing "+(page*pageSize+1)+"-"+Math.min((page+1)*pageSize,rows.length)+" of "+rows.length:"0 websites";
+    q("portfolioIntelPrev").disabled=page===0;q("portfolioIntelNext").disabled=page>=n-1;q("portfolioIntelExport").disabled=!data||!rows.length
+}
+function paint(){
+    const rows=data?.sites||[],ga=rows.filter(r=>r.ga4),search=rows.filter(r=>r.search),configured=rows.filter(r=>Object.values(r.providers).every(p=>p.configured&&p.reference_saved)),scheduled=rows.filter(r=>Object.values(r.providers).some(p=>p.sync?.enabled)),comparable=ga.filter(r=>!r.ga4.limited&&r.ga4.sessions!=null);
+    const total=comparable.reduce((sum,r)=>sum+r.ga4.sessions,0),kpis=q("portfolioIntelKpis");kpis.replaceChildren(...[
+        ["Registered websites",rows.length,"blue","Non-demo sites in your account"],["Comparable sessions",comparable.length?fmt(total):"-","teal",comparable.length+" websites; not deduplicated"],["GA4 reports",ga.length+" / "+rows.length,"blue","Exact selected period"],["SEO reports",search.length+" / "+rows.length,"gold","Exact selected period"],["Both configured",configured.length,"teal","References and credentials saved"]
+    ].map(([label,value,color,desc])=>{const card=el("article",undefined,"analytics-kpi "+color);card.append(el("span",label),el("strong",String(value)),el("small",desc));return card}));
+    const box=q("portfolioIntelCoverage");box.replaceChildren();for(const [label,count] of [["GA4 exact-period reports",ga.length],["Search exact-period reports",search.length],["Both providers configured",configured.length],["At least one sync schedule",scheduled.length]])bar(box,label,count,rows.length,count+" / "+rows.length);
+    box.append(el("p","Sync worker configured: "+(data?.worker_configured?"Yes":"No")+". Configuration is not a live health check.","footnote"));redraw()
+}
+async function load(){
+    if(!form.reportValidity())return;const tag=++revision,params=new URLSearchParams(new FormData(form));btn.disabled=true;data=null;page=0;paint();status.textContent="Reading saved portfolio reports...";
+    try{const r=await fetch("/api/portfolio/intelligence?"+params);if(r.status===401){location.assign("/login");return}const d=await r.json();if(!r.ok)throw Error(typeof d.detail==="string"?d.detail:JSON.stringify(d.detail));if(tag!==revision)return;data=d;paint();status.textContent="Exact reporting period: "+d.start+" to "+d.end+". Retrieve matching audience and SEO reports in Analytics for missing websites."}
+    catch(e){if(tag===revision)status.textContent=e.message}
+    finally{if(tag===revision)btn.disabled=false}
+}
+form.onsubmit=e=>{e.preventDefault();load()};for(const id of ["portfolioIntelMetric","portfolioIntelFilter","portfolioIntelSearch"])q(id).addEventListener(id==="portfolioIntelSearch"?"input":"change",()=>{page=0;redraw()});
+q("portfolioIntelPrev").onclick=()=>{page--;redraw()};q("portfolioIntelNext").onclick=()=>{page++;redraw()};
+q("portfolioIntelExport").onclick=()=>{if(!data)return;const rows=[["start","end","website","url","client","sessions","engagement_rate","session_change","search_clicks","search_impressions","ga4_limited","ga4_configuration","gsc_configuration","ga4_sync","gsc_sync"]];for(const r of getFiltered())rows.push([data.start,data.end,r.name,r.url,r.client,r.ga4?.sessions,r.ga4?.engagementRate,r.ga4?.session_change,r.search?.clicks,r.search?.impressions,r.ga4?.limited,health(r.providers.GA4),health(r.providers["Search Console"]),syncText(r.providers.GA4),syncText(r.providers["Search Console"])]);const cell=v=>{let x=String(v??"");if(typeof v!=="number"&&/^[\s]*[=+@-]/.test(x))x="'"+x;return '"'+x.replaceAll('"','""')+'"'};const url=URL.createObjectURL(new Blob([rows.map(r=>r.map(cell).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"})),link=el("a");link.href=url;link.download="ztin-portfolio-"+data.start+"-"+data.end+".csv";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+window.addEventListener("hashchange",()=>{if(location.hash==="#portfolio")load()});document.addEventListener("ztin-sites-updated",()=>{if(location.hash==="#portfolio")load()});if(location.hash==="#portfolio")load();
+})();
