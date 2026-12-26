@@ -5,7 +5,7 @@ let profile;
 async function syncSiteControls(){const rows=await request("/api/sites");const selected=q("campaignSite").value;const available=rows.filter(s=>!s.demo);q("campaignSite").replaceChildren(new Option("Choose registered site",""),...available.map(s=>{const o=new Option(s.name,s.id);o.dataset.url=s.url;return o}));if(available.some(s=>String(s.id)===selected))q("campaignSite").value=selected;else if(available.some(s=>String(s.id)===q("selected").value))q("campaignSite").value=q("selected").value;q("wizardSubmit").disabled=!available.length;document.dispatchEvent(new Event("ztin-campaign-site-options"));syncReport();}
 function syncReport(){const id=q("selected").value;const link=q("reportLink");link.hidden=!id;if(id){link.href="/api/sites/"+encodeURIComponent(id)+"/report";q("reportStatus").textContent="Report ready for the currently selected website.";}else{link.removeAttribute("href");q("reportStatus").textContent="Select a website to download its report.";}}
 const transitions={planned:[["in_progress","Start planning"],["cancelled","Cancel plan"]],in_progress:[["paused","Pause"],["completed","Mark complete"],["cancelled","Cancel plan"]],paused:[["in_progress","Resume"],["cancelled","Cancel plan"]],completed:[],cancelled:[]};
-let campaignRows=[],visibleCampaignRows=[],qaState={worker_enabled:false,jobs:[]};
+let campaignRows=[],visibleCampaignRows=[],qaState={worker_enabled:false,jobs:[]},socialState={worker_enabled:false,posts:[]},selectedSocial=null;
 const statusLabels={planned:"Planned",in_progress:"In progress",paused:"Paused",completed:"Completed",cancelled:"Cancelled"};
 function selectOptions(select,entries,label){
   const previous=select.value;select.replaceChildren(new Option(label,"all"),...entries.map(([value,name])=>new Option(name,value)));
@@ -31,6 +31,12 @@ function renderCampaigns(){
     status.append(node("span",statusLabels[c.status]||c.status,"campaign-status status-"+c.status));
     goal.append(node("strong",c.target==null?"Not set":Number(c.target).toLocaleString()+(c.channel==="Website QA"?" checks":" target visits")),node("small",c.budget==null?"No budget":c.currency+" "+Number(c.budget).toLocaleString()));
     dates.append(node("small",c.start),node("small","to "+c.end));
+    if(c.channel==="Organic social"){
+      const post=socialState.posts.find(j=>j.id===c.id);
+      if(post?.state)status.append(node("small","Facebook: "+post.state));
+      if(post?.post_id)goal.append(node("small","Post ID: "+post.post_id));
+      const b=node("button",post?.state?"Review social post":"Prepare social post","secondary");b.type="button";b.onclick=()=>openSocial(c);buttons.append(b);
+    }
     if(c.channel==="Website QA"){
       const job=qaState.jobs.find(j=>j.id===c.id);
       if(job?.state){
@@ -58,11 +64,35 @@ function renderCampaigns(){
   q("campaignList").replaceChildren(...rows);
 }
 async function loadCampaigns(){
-  [campaignRows,qaState]=await Promise.all([request("/api/campaigns"),request("/api/qa/jobs")]);
+  [campaignRows,qaState,socialState]=await Promise.all([request("/api/campaigns"),request("/api/qa/jobs"),request("/api/social/posts")]);
   const sites=[...new Map(campaignRows.map(c=>[String(c.site_id),c.site_name])).entries()].sort((a,b)=>a[1].localeCompare(b[1]));
   const channels=[...new Set(campaignRows.map(c=>c.channel))].sort().map(c=>[c,c]);
   selectOptions(q("campaignWebsiteFilter"),sites,"All websites");selectOptions(q("campaignChannelFilter"),channels,"All channels");campaignSummary();renderCampaigns();
 }
+function dubaiDate(value){
+ const t=new Date(value*1000+4*3600000);return t.toISOString().slice(0,16)
+}
+function openSocial(c){
+ selectedSocial=c.id;const post=socialState.posts.find(j=>j.id===c.id),f=q("socialForm");
+ q("socialPanel").hidden=false;q("socialTitle").textContent=c.name+" — Facebook Page";
+ q("socialConfig").textContent=post?.configured?"Configured Page ID: "+post.configured_page+(socialState.worker_enabled?" · Worker enabled":" · Worker disabled"):"Configure the site's Facebook Page ID and Page token in .env.local before saving.";
+ f.hidden=!(post?.configured&&(!post.state||post.state==="draft")&&!["completed","cancelled","paused"].includes(c.status));
+ f.elements.message.value=post?.message||"";
+ f.elements.publish_at.value=post?.publish_at?dubaiDate(post.publish_at):"";
+ q("socialPreview").hidden=!post?.state;
+ if(post?.state){
+   q("socialPreviewMessage").textContent=post.message;q("socialPreviewPage").textContent=post.page_id;q("socialPreviewLink").textContent=post.link;q("socialPreviewTime").textContent=dubaiDate(post.publish_at).replace("T"," ");
+   q("socialPreviewStatus").textContent=post.state+(post.post_id?" · ID "+post.post_id:"")+(post.state==="unknown"?" · Reconcile manually on Facebook; no retry":"");
+   q("socialApprove").hidden=post.state!=="draft";q("socialApprove").disabled=!socialState.worker_enabled||!post.configured;
+   q("socialCancel").hidden=!["draft","scheduled"].includes(post.state);
+ }
+ q("socialPanel").scrollIntoView({block:"nearest"});
+}
+function refreshSocialPanel(){const c=campaignRows.find(x=>x.id===selectedSocial);if(c)openSocial(c)}
+q("socialClose").onclick=()=>{selectedSocial=null;q("socialPanel").hidden=true};
+q("socialForm").onsubmit=guarded(async e=>{e.preventDefault();const id=selectedSocial,f=e.target;const submit=f.querySelector("button");submit.disabled=true;try{await request("/api/social/"+id+"/draft",Object.fromEntries(new FormData(f)));await loadCampaigns();refreshSocialPanel();say("Facebook post draft saved. Review the saved content before approval.")}finally{submit.disabled=false}});
+q("socialApprove").onclick=guarded(async()=>{const id=selectedSocial,post=socialState.posts.find(j=>j.id===id);if(!post||!confirm("Authorize this exact saved Facebook Page post, link, Page ID and scheduled Dubai time?"))return;const b=q("socialApprove");b.disabled=true;try{await request("/api/social/"+id+"/approve",{expected_hash:post.payload_hash,authorized:true});await loadCampaigns();refreshSocialPanel();say("Facebook post scheduled; audience visits are not guaranteed.")}finally{b.disabled=false}});
+q("socialCancel").onclick=guarded(async()=>{if(!confirm("Cancel this unpublished social post?"))return;await request("/api/social/"+selectedSocial+"/cancel",{});await loadCampaigns();refreshSocialPanel();say("Post cancelled.")});
 async function showQAResults(c){
   const rows=await request("/api/qa/"+c.id+"/checks");
   q("qaResultTitle").textContent=c.name+" — QA check results";
@@ -72,7 +102,7 @@ async function showQAResults(c){
   q("qaResultPanel").scrollIntoView({block:"nearest"});
 }
 q("qaResultClose").onclick=()=>{q("qaResultPanel").hidden=true};
-q("qaRefresh").onclick=guarded(loadCampaigns);
+q("qaRefresh").onclick=guarded(async()=>{await loadCampaigns();if(selectedSocial!==null)refreshSocialPanel()});
 function exportCampaigns(){
   if(!visibleCampaignRows.length)return;
   const output={type:"ztin_campaign_plans",note:"Targets and budgets are planning assumptions, not actual delivered traffic.",campaigns:visibleCampaignRows.map(c=>({website:c.site_name,name:c.name,channel:c.channel,status:c.status,start:c.start,end:c.end,objective:c.objective,audience:c.audience,budget:c.budget,currency:c.currency,target:c.target,utm_url:c.utm_url}))};

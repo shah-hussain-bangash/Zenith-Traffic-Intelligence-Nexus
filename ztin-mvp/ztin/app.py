@@ -16,6 +16,7 @@ from .providers import install as install_providers
 from .security import install as install_security, login_mfa, recovery_reset
 from .sync import install as install_sync
 from .qa import install as install_qa
+from .social import install as install_social
 from .agency import install as install_agency
 from .billing import install as install_billing
 from .growth import install as install_growth
@@ -190,9 +191,11 @@ def create_app(db_path: Path | str | None = None):
     async def lifespan(application):
         await application.state.sync_startup()
         await application.state.qa_startup()
+        await application.state.social_startup()
         try:
             yield
         finally:
+            await application.state.social_shutdown()
             await application.state.qa_shutdown()
             await application.state.sync_shutdown()
 
@@ -539,6 +542,7 @@ def create_app(db_path: Path | str | None = None):
     install_billing(app,db,log,require_user,now)
     install_growth(app,db,site,log,require_user,now)
     install_qa(app,db,log,require_user,now)
+    install_social(app,db,log,require_user,now)
     return app
 
 

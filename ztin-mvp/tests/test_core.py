@@ -172,6 +172,44 @@ class CoreTest(unittest.TestCase):
         self.assertTrue(data["demo"])
         self.assertEqual(sum(r["value"] for r in data["rows"]),920)
 
+    def test_social_exact_approval_and_single_dispatch(self):
+        from ztin.social import SocialDraft, SocialApproval, DUBAI
+        from datetime import datetime, timedelta
+        due=(datetime.now(DUBAI)+timedelta(minutes=3)).replace(second=0,microsecond=0)
+        site=self.call("register",SiteInput(name="Social site",url="https://example.org"),1)
+        plan=self.call("create_campaign",CampaignInput(site_id=site["id"],name="Organic social",channel="Organic social",objective="Share useful property guidance",start=due.date(),end=due.date()+timedelta(days=1),target=10),1)
+        cid=plan["id"];prefix=f"ZTIN_SITE_{site['id']}_FB_"
+        env={prefix+"PAGE_ID":"123456789",prefix+"PAGE_TOKEN":"mock-page-secret","ZTIN_FB_GRAPH_VERSION":"v27.0","ZTIN_SOCIAL_WORKER":"1"}
+        with patch.dict(os.environ,env),patch("ztin.social.post_page",return_value=("published","123456789_456")) as post:
+            item=SocialDraft(message="Read useful property guidance from our website.",publish_at=due.strftime("%Y-%m-%dT%H:%M"))
+            with self.assertRaises(HTTPException):self.call("social_draft",cid,item,999)
+            draft=self.call("social_draft",cid,item,1)
+            self.assertIn("utm_source=facebook",draft["link"])
+            self.assertNotIn("mock-page-secret",str(self.call("social_posts",1)))
+            with self.assertRaises(HTTPException):self.call("social_approve",cid,SocialApproval(expected_hash=draft["payload_hash"],authorized=False),1)
+            with self.assertRaises(HTTPException):self.call("social_approve",cid,SocialApproval(expected_hash="0"*64,authorized=True),1)
+            self.assertFalse(self.app.state.social_tick())
+            self.assertEqual(self.call("social_approve",cid,SocialApproval(expected_hash=draft["payload_hash"],authorized=True),1)["state"],"scheduled")
+            with self.assertRaises(HTTPException):self.call("social_draft",cid,item,1)
+            with patch("ztin.social.time.time",return_value=due.timestamp()+1):
+                self.assertTrue(self.app.state.social_tick())
+                self.assertFalse(self.app.state.social_tick())
+            post.assert_called_once_with("123456789","mock-page-secret","v27.0",draft["message"],draft["link"])
+            self.assertEqual(self.call("social_posts",1)["posts"][0]["state"],"published")
+            self.assertEqual(self.call("social_posts",999)["posts"],[])
+            self.assertEqual(json.loads(self.call("report",site["id"],1).body)["metrics"],[])
+
+    def test_social_provider_uses_official_page_endpoint(self):
+        from ztin.social import post_page
+        with patch("ztin.social.httpx.Client") as client:
+            response=client.return_value.__enter__.return_value.post.return_value
+            response.is_success=True;response.json.return_value={"id":"12345_67890"}
+            self.assertEqual(post_page("12345","mock-token","v27.0","A post message","https://example.org"),("published","12345_67890"))
+            args=client.return_value.__enter__.return_value.post.call_args
+            self.assertEqual(args.args[0],"https://graph.facebook.com/v27.0/12345/feed")
+            self.assertEqual(args.kwargs["data"]["link"],"https://example.org")
+            self.assertEqual(args.kwargs["headers"]["Authorization"],"Bearer mock-token")
+
     def test_qa_worker_authorization_and_isolated_results(self):
         from ztin.qa import QASchedule, QAControl, DUBAI
         from datetime import datetime, timedelta
