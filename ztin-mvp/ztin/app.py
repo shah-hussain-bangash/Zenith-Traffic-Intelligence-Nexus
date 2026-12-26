@@ -522,7 +522,7 @@ def create_app(db_path: Path | str | None = None):
 
     @app.get("/static/{filename}", include_in_schema=False)
     async def static_file(filename: str):
-        media = {"style.css": "text/css", "app.js": "application/javascript", "marketing.css":"text/css", "auth.js":"application/javascript", "portal.js":"application/javascript", "marketing.js":"application/javascript", "enterprise.js":"application/javascript", "enterprise.css":"text/css", "refresh.css":"text/css", "refresh.js":"application/javascript", "operations.js":"application/javascript", "analytics.js":"application/javascript", "analytics.css":"text/css", "hero-city.jpg":"image/jpeg", "growth-studio.jpg":"image/jpeg"}
+        media = {"style.css": "text/css", "app.js": "application/javascript", "marketing.css":"text/css", "auth.js":"application/javascript", "portal.js":"application/javascript", "marketing.js":"application/javascript", "enterprise.js":"application/javascript", "enterprise.css":"text/css", "refresh.css":"text/css", "refresh.js":"application/javascript", "operations.js":"application/javascript", "analytics.js":"application/javascript", "world-map-data.js":"application/javascript", "analytics.css":"text/css", "hero-city.jpg":"image/jpeg", "growth-studio.jpg":"image/jpeg"}
         if filename not in media:
             raise HTTPException(404, "File not found")
         if media[filename] == "image/jpeg":

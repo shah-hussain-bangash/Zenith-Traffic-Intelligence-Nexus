@@ -105,7 +105,7 @@ document.addEventListener("ztin-metrics-rendered",render);window.addEventListene
 "use strict";
 const q=id=>document.getElementById(id),node=(tag,text,cls)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x};
 const fmt=v=>Number(v).toLocaleString(undefined,{maximumFractionDigits:2});
-const groups=[["channels","advancedChannels"],["countries","advancedCountries"],["landing_pages","advancedLanding"]];
+const groups=[["channels","advancedChannels"],["countries","advancedCountries"],["landing_pages","advancedLanding"],["sources","advancedSources"],["cities","advancedCities"],["browsers","advancedBrowsers"],["operating_systems","advancedOs"]];
 const colors=["#2563eb","#0d9488","#d4af37","#7c3aed","#64748b","#db2777"];
 const kpis=[["activeUsers","Active users","Users active during the reporting period","blue"],["newUsers","New users","First-time users reported by GA4","teal"],["screenPageViews","Views","Page and screen views","gold"],["sessions","Sessions","GA4 sessions","blue"],["engagementRate","Engagement rate","Engaged sessions as a share of sessions","teal"],["avgEngagement","Avg. engagement / session","Engagement duration per session","gold"]];
 let snapshot=null,revision=0;
@@ -135,12 +135,35 @@ function devices(detail){
     rows.forEach((r,i)=>{const line=node("div",undefined,"advanced-legend-row"),dot=node("span",undefined,"advanced-dot");dot.style.background=colors[i%colors.length];line.append(dot,node("span",r.segment),node("strong",fmt(r.sessions/total*100)+"%"),node("small",fmt(r.sessions)));legend.append(line)});
     layout.append(donut,legend);box.replaceChildren(layout,node("p","Percentages are shares of returned device sessions."+ (detail.limited?" Provider limitations or top-row limit apply.":""),"footnote"));
 }
+function worldMap(detail){
+    const box=q("advancedWorldMap"),list=q("advancedMapCountries"),info=q("advancedMapDetail"),maximum=q("advancedMapMax");
+    box.replaceChildren();list.replaceChildren();maximum.textContent="";
+    if(!detail){empty(box,"Retrieve a fresh audience report to show geographic data.");info.textContent="No country-code report available.";return}
+    const rows=detail.rows,byCode=new Map(rows.map(r=>[r.segment.toUpperCase(),r.sessions])),peak=Math.max(0,...byCode.values());
+    const names=new Intl.DisplayNames(["en"],{type:"region",fallback:"code"});
+    const countryName=code=>/^[A-Z]{2}$/.test(code)?names.of(code):code;
+    const show=(code,name)=>{const val=byCode.get(code);info.replaceChildren(node("span",name),node("strong",val===undefined?"Not reported":fmt(val)+" sessions"))};
+    const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("viewBox","0 0 360 145");svg.setAttribute("aria-label","Country sessions; select a reported country to see counts");
+    const map=typeof ZTIN_WORLD_MAP!=="undefined"?ZTIN_WORLD_MAP:[];
+    for(const [code,name,d] of map){
+        const val=byCode.get(code),path=document.createElementNS(svg.namespaceURI,"path");path.setAttribute("d",d);path.setAttribute("fill",val===undefined?"#dce5ed":val===0?"#9dc5fa":"hsl(217 80% "+(70-38*Math.sqrt(val/Math.max(peak,1)))+"%)");path.setAttribute("fill-rule","evenodd");path.setAttribute("stroke","#fff");path.setAttribute("stroke-width",".28");
+        const title=document.createElementNS(svg.namespaceURI,"title");title.textContent=name+": "+(val===undefined?"not reported":fmt(val)+" sessions");path.append(title);
+        if(val!==undefined){path.setAttribute("tabindex","0");path.setAttribute("role","button");path.setAttribute("aria-label",title.textContent);path.classList.add("geo-active");path.onclick=()=>show(code,name);path.onfocus=()=>show(code,name);path.onmouseenter=()=>show(code,name);path.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();show(code,name)}}}
+        svg.append(path)
+    }
+    if(map.length)box.append(svg);else empty(box,"Map geometry unavailable; country counts are shown in the list.");
+    if(!rows.length){info.textContent="No country rows returned.";return}
+    maximum.textContent=fmt(peak);show(rows[0].segment.toUpperCase(),countryName(rows[0].segment.toUpperCase()));
+    for(const row of rows){const code=row.segment.toUpperCase(),name=countryName(code),button=node("button",undefined,"geo-country");button.type="button";button.append(node("span",name),node("strong",fmt(row.sessions)));button.onclick=()=>show(code,name);list.append(button)}
+    list.append(node("p","Showing "+rows.length+" of "+detail.row_count+" returned country rows. Unreported areas are not zero."+(detail.limited?" Provider or top-row limitations apply.":""),"footnote"));
+}
 function renderAdvanced(report){
     snapshot=report;
     q("advancedExport").disabled=!report;
     if(!report){
         q("advancedKpis").replaceChildren();
-        for(const id of ["advancedChannels","advancedDevices","advancedCountries","advancedLanding"])empty(q(id),"Retrieve an audience report to populate this chart.");
+        for(const id of ["advancedDevices",...groups.map(g=>g[1])])empty(q(id),"Retrieve an audience report to populate this chart.");
+        worldMap(null);
         return;
     }
     q("advancedKpis").replaceChildren(...kpis.map(([m,label,desc,color])=>{
@@ -149,6 +172,7 @@ function renderAdvanced(report){
     }));
     for(const [key,id] of groups)bars(q(id),key.replaceAll("_"," "),report.breakdowns[key]);
     devices(report.breakdowns.devices);
+    worldMap(report.breakdowns.country_codes);
 }
 function show(data){renderAdvanced(data.report);q("advancedStatus").textContent=data.report?"GA4 · "+data.report.start+" to "+data.report.end+" · "+data.report.hostname+(data.report.totals_limited?" · Google reported data limitations.":""):"No audience report saved for this website."}
 async function loadAdvanced(){
@@ -162,7 +186,7 @@ async function loadAdvanced(){
 form.onsubmit=safe(async e=>{
     e.preventDefault();if(!current||current.demo)throw Error("Select a registered website");
     const id=current.id,request=++revision,button=form.querySelector("button"),body=Object.fromEntries(new FormData(form));body.site_id=id;body.authorized=form.elements.authorized.checked;
-    button.disabled=true;q("advancedStatus").textContent="Retrieving five read-only GA4 reports...";
+    button.disabled=true;q("advancedStatus").textContent="Retrieving ten read-only GA4 reports in two batches...";
     try{const data=await api("/api/sync/advanced",body);if(request===revision&&current?.id===id){show(data);notice("Audience report retrieved and saved.")}}
     catch(error){if(request===revision&&current?.id===id)q("advancedStatus").textContent=error.message;throw error}
     finally{if(request===revision)button.disabled=!current||Boolean(current.demo)}

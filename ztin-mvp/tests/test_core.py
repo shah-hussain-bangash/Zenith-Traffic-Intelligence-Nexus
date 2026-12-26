@@ -224,19 +224,31 @@ class CoreTest(unittest.TestCase):
         rows=[{"metricHeaders":[{"name":m} for m in METRICS],"rowCount":1,"rows":[{"metricValues":[{"value":v} for v in ["12","8","5","20","0.5","180"]]}]}]
         for _,dimension in BREAKDOWNS:
             rows.append({"metricHeaders":[{"name":"sessions"}],"dimensionHeaders":[{"name":dimension}],"rowCount":1,"rows":[{"dimensionValues":[{"value":"Fixture"}],"metricValues":[{"value":"12"}]}]})
+        batches=[]
         def handler(req):
             body=json.loads(req.content)
             self.assertEqual(len(body["requests"]),5)
             self.assertTrue(all(x["dimensionFilter"]["filter"]["stringFilter"]["value"]=="example.org" for x in body["requests"]))
             self.assertTrue(req.url.path.endswith("properties/123:batchRunReports"))
-            return httpx.Response(200,json={"reports":rows})
+            offset=len(batches)*5;batches.append(body["requests"])
+            return httpx.Response(200,json={"reports":rows[offset:offset+5]})
         with httpx.Client(transport=httpx.MockTransport(handler)) as client:
             report=ga4_snapshot(client,"fixture-token","https://example.org",{"ga4_property":"123"},date(2026,1,1),date(2026,1,2))
         self.assertEqual(report["totals"]["activeUsers"],8)
         self.assertEqual(report["breakdowns"]["devices"]["rows"][0]["sessions"],12)
+        self.assertEqual(len(batches),2)
+        self.assertEqual([r["dimensions"][0]["name"] for r in batches[1]],["countryId","city","sessionSourceMedium","browser","operatingSystem"])
+        self.assertEqual(report["breakdowns"]["country_codes"]["rows"][0]["sessions"],12)
         self.assertNotIn("fixture-token",str(report))
         with httpx.Client(transport=httpx.MockTransport(lambda r:httpx.Response(200,json={"reports":rows[:1]}))) as client:
             with self.assertRaises(HTTPException):ga4_snapshot(client,"fixture-token","https://example.org",{"ga4_property":"123"},date(2026,1,1),date(2026,1,2))
+        calls=[]
+        def fail_second(req):
+            calls.append(req)
+            return httpx.Response(200,json={"reports":rows[:5]}) if len(calls)==1 else httpx.Response(429)
+        with httpx.Client(transport=httpx.MockTransport(fail_second)) as client:
+            with self.assertRaises(HTTPException) as failed:ga4_snapshot(client,"fixture-token","https://example.org",{"ga4_property":"123"},date(2026,1,1),date(2026,1,2))
+            self.assertEqual(failed.exception.status_code,429);self.assertEqual(len(calls),2)
 
     def test_advanced_snapshot_owner_scope_and_storage(self):
         s=self.call("register",SiteInput(name="Advanced",url="https://advanced.example.org"),1)

@@ -6,7 +6,8 @@ from pydantic import BaseModel, Field
 from .providers import safe_count
 
 METRICS=("sessions","activeUsers","newUsers","screenPageViews","engagementRate","userEngagementDuration")
-BREAKDOWNS=(("channels","sessionDefaultChannelGroup"),("countries","country"),("devices","deviceCategory"),("landing_pages","landingPage"))
+BREAKDOWNS=(("channels","sessionDefaultChannelGroup"),("countries","country"),("devices","deviceCategory"),("landing_pages","landingPage"),
+            ("country_codes","countryId"),("cities","city"),("sources","sessionSourceMedium"),("browsers","browser"),("operating_systems","operatingSystem"))
 LIMIT=12
 
 class AdvancedInput(BaseModel):
@@ -111,14 +112,19 @@ def ga4_snapshot(client,token,website,profile,start,end):
         requests.append({**base,"dimensions":[{"name":dimension}],"metrics":[{"name":"sessions"}],
                          "orderBys":[{"metric":{"metricName":"sessions"},"desc":True}],"limit":str(LIMIT)})
     try:
-        response=client.post(f"https://analyticsdata.googleapis.com/v1beta/properties/{prop}:batchRunReports",
-                             headers={"Authorization":"Bearer "+token,"Accept":"application/json"},
-                             json={"requests":requests})
-        if response.status_code in (401,403):raise HTTPException(403,"Google denied report access; verify property permissions")
-        if response.status_code==429:raise HTTPException(429,"Google API quota exceeded")
-        if not response.is_success:raise HTTPException(502,"Google advanced report failed with status "+str(response.status_code))
-        reports=response.json()["reports"]
-        if len(reports)!=len(requests):raise ValueError("Incomplete batch")
+        reports=[]
+        # GA4 permits at most five reports per batch. Keep snapshots atomic.
+        for offset in range(0,len(requests),5):
+            batch=requests[offset:offset+5]
+            response=client.post(f"https://analyticsdata.googleapis.com/v1beta/properties/{prop}:batchRunReports",
+                                 headers={"Authorization":"Bearer "+token,"Accept":"application/json"},
+                                 json={"requests":batch})
+            if response.status_code in (401,403):raise HTTPException(403,"Google denied report access; verify property permissions")
+            if response.status_code==429:raise HTTPException(429,"Google API quota exceeded")
+            if not response.is_success:raise HTTPException(502,"Google advanced report failed with status "+str(response.status_code))
+            part=response.json()["reports"]
+            if len(part)!=len(batch):raise ValueError("Incomplete batch")
+            reports.extend(part)
         def parse(report,metrics,dimension=None):
             rows=report.get("rows",[])
             count=report.get("rowCount",len(rows))
