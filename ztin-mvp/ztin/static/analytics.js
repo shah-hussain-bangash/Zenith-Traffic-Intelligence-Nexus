@@ -181,3 +181,48 @@ document.addEventListener("ztin-sites-updated",safe(async()=>{if(location.hash==
 window.addEventListener("hashchange",safe(async()=>{if(location.hash==="#measurement")await loadAdvanced()}));
 if(location.hash==="#measurement")safe(loadAdvanced)();
 })();
+(()=> {
+"use strict";
+const q=id=>document.getElementById(id),el=(tag,text,cls)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x};
+const form=q("realtimeForm"),auto=q("realtimeAuto"),button=form.querySelector("button"),consent=form.elements.authorized;
+let selected=null,revision=0,busy=false,timer=null,lastAttempt=0;
+const fmt=v=>Number(v).toLocaleString();
+function stop(){if(timer!==null)clearInterval(timer);timer=null;auto.checked=false}
+function state(s){q("realtimeState").textContent=s}
+function clear(){q("realtimeKpis").replaceChildren();q("realtimeMinutes").textContent="Retrieve a report to see activity.";q("realtimeGeo").textContent="Retrieve a report to see locations."}
+function reset(){
+    const id=current?.id??null;if(id===selected)return;selected=id;revision++;busy=false;lastAttempt=0;stop();consent.checked=false;clear();state("Not retrieved");
+    button.disabled=!id||Boolean(current?.demo);auto.disabled=button.disabled;q("realtimeStatus").textContent=id&&!current.demo?"No live request made yet.":"Select a registered non-demo website.";
+}
+function paint(data){
+    const r=data.report;
+    q("realtimeKpis").replaceChildren(...[["activeUsers","Active users","Property-wide users","blue"],["eventCount","Events","Recorded events","teal"],["screenPageViews","Views","Page and screen views","gold"]].map(([key,label,desc,color])=>{
+        const card=el("article",undefined,"analytics-kpi "+color);card.append(el("span",label),el("strong",r.totals?fmt(r.totals[key]):"-"),el("p",desc),el("small","Last 30 minutes"));return card;
+    }));
+    const values=new Map(r.minutes.map(row=>[row.minute,row.events])),max=Math.max(1,...values.values()),chart=el("div",undefined,"realtime-bars");
+    chart.setAttribute("role","list");chart.setAttribute("aria-label","Reported event counts by minutes ago");
+    for(let m=29;m>=0;m--){const val=values.get(m),col=el("div",undefined,"realtime-minute"),slot=el("div",undefined,"realtime-slot"),bar=el("span",undefined,"realtime-bar"+(val===undefined?" missing":""));
+        if(val!==undefined)bar.style.height=Math.max(val/max*100,1)+"%";slot.append(bar);col.title=m+" min ago: "+(val===undefined?"not reported":fmt(val)+" events");col.setAttribute("role","listitem");col.setAttribute("aria-label",col.title);col.append(slot,el("small",m===29?"29m":m%10===0?(m===0?"Now":m+"m"):""));chart.append(col)}
+    q("realtimeMinutes").replaceChildren(chart,el("p",values.size+" reported minutes; gaps are not reported, not zero.","footnote"));
+    const geo=q("realtimeGeo");geo.replaceChildren();
+    const peak=Math.max(1,...r.geography.map(x=>x.active_users));
+    for(const row of r.geography){const item=el("div",undefined,"advanced-bar-row"),head=el("div",undefined,"advanced-bar-head"),label=el("span",row.city+" / "+row.country),track=el("div",undefined,"analytics-hbar-track"),fill=el("span",undefined,"analytics-fill teal");label.title=label.textContent;head.append(label,el("strong",fmt(row.active_users)));fill.style.width=row.active_users/peak*100+"%";track.append(fill);item.append(head,track);geo.append(item)}
+    if(!r.geography.length)geo.append(el("p","No location rows returned."));
+    geo.append(el("p","Showing "+r.geography.length+" of "+r.geography_row_count+" location rows. Users may appear in more than one location; do not sum these counts.","footnote"));
+    const stamp=new Date(data.retrieved);q("realtimeStatus").textContent="GA4 property "+r.property_id+" | Retrieved "+(Number.isNaN(stamp.getTime())?data.retrieved:stamp.toLocaleString())+" | "+(r.totals?"Reported counts.":"No total row returned.");state("Retrieved");
+}
+async function pull(){
+    if(busy||!current||current.demo||!consent.checked||location.hash!=="#measurement")return;
+    if(Date.now()-lastAttempt<60000){q("realtimeStatus").textContent="Wait one minute before another live request.";return}
+    const id=current.id,rev=++revision;busy=true;lastAttempt=Date.now();button.disabled=true;state("Retrieving");q("realtimeStatus").textContent="Requesting property-wide activity from Google...";
+    try{const data=await api("/api/sync/realtime",{site_id:id,authorized:true});if(rev===revision&&current?.id===id)paint(data)}
+    catch(e){if(rev===revision&&current?.id===id){state("Request failed");q("realtimeStatus").textContent=e.message+" Previous values, if any, are stale.";stop()}}
+    finally{if(rev===revision){busy=false;button.disabled=!current||Boolean(current.demo)}}
+}
+form.onsubmit=e=>{e.preventDefault();pull()};
+auto.onchange=()=>{if(auto.checked){if(!consent.checked||!current||current.demo){stop();q("realtimeStatus").textContent="Authorize the property report first.";return}timer=setInterval(()=>{if(!document.hidden&&location.hash==="#measurement")pull()},300000);pull()}else stop()};
+consent.onchange=()=>{if(!consent.checked){stop();revision++;busy=false;button.disabled=!current||Boolean(current.demo);state("Authorization cleared");clear();q("realtimeStatus").textContent="Authorize a new request to retrieve data."}};
+document.addEventListener("ztin-sites-updated",reset);
+window.addEventListener("hashchange",()=>{if(location.hash!=="#measurement"){stop();revision++;busy=false;clear();state("Not retrieved");q("realtimeStatus").textContent="Live reporting stopped.";button.disabled=!current||Boolean(current.demo)}else reset()});
+reset();
+})();

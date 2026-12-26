@@ -64,3 +64,20 @@
 .advanced-dot{width:9px;height:9px;border-radius:50%}
 @media(max-width:1050px){.advanced-form{grid-template-columns:repeat(2,minmax(0,1fr))}.advanced-device-layout{grid-template-columns:1fr;justify-items:center}.advanced-device-legend{width:100%}}
 @media(max-width:700px){.advanced-grid,.advanced-kpis,.advanced-form{grid-template-columns:1fr}.advanced-form .provider-consent{grid-column:auto}}
+/* Property-wide realtime activity, separate from saved historical reports. */
+.realtime-panel{margin:16px 0;padding:20px}
+.realtime-panel .sectionhead h3{margin:0 0 5px}
+.realtime-state{font-size:11px;font-weight:700;background:#e0f2fe;color:#075985;border-radius:999px;padding:6px 10px;white-space:nowrap}
+.realtime-scope{border-left:3px solid #d4af37;background:#f8f5e9;color:#59491d;font-size:12px;padding:11px 13px;border-radius:5px}
+.realtime-form{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:14px 0}
+.realtime-form label{font-size:12px}
+.realtime-chart{border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}
+.realtime-chart h4{font-size:15px;margin:0 0 6px}
+.realtime-empty{color:var(--muted);font-size:13px}
+.realtime-bars{display:flex;gap:3px;height:150px;margin:16px 0 5px;align-items:stretch}
+.realtime-minute{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-end}
+.realtime-slot{flex:1;display:flex;align-items:flex-end;background:linear-gradient(to top,transparent 49%,var(--line) 50%,transparent 51%)}
+.realtime-bar{display:block;width:100%;border-radius:3px 3px 0 0;background:#2563eb;min-height:1px}
+.realtime-bar.missing{height:3px;background:transparent;border-bottom:1px dashed var(--muted)}
+.realtime-minute small{height:18px;font-size:9px;white-space:nowrap;color:var(--muted);padding-top:4px}
+@media(max-width:700px){.realtime-panel{padding:14px}.realtime-form{align-items:flex-start;flex-direction:column}}

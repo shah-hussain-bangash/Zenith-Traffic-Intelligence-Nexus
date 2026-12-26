@@ -99,3 +99,6 @@ Local growth workflows work without an AI key. Optional AI mode uses OpenAI Resp
 - Docker Compose syntax validated, but Docker daemon access was denied during assistant testing. Execute the build on your normal Windows account and confirm health response.
 - Browser: verify homepage, registration, login, dashboard, portfolio, scheduled analytics, Stripe sandbox, agency invitation and growth workflows on desktop and mobile. Do not report production readiness before live verification.
 - Credentials/consent unavailable: live provider reports, token refresh, actual Stripe sandbox payments and actual AI calls remain unverified. Mocked core tests validate key behaviors, not real provider outcomes.
+
+### Realtime visitor intelligence
+In Analytics, authorize the property-wide realtime report and select Retrieve real-time report. The 30-minute window includes every website or app tracked by the selected GA4 property (realtime cannot filter hostname). Optional five-minute refresh runs only while Analytics is visible; it stops on navigation, website change, authorization removal or error. Requests are throttled to one per minute per website in the local process. Three read-only requests return totals, top country/city rows and minute event counts; missing rows are not invented. Realtime results are transient and not mixed with historical observations.

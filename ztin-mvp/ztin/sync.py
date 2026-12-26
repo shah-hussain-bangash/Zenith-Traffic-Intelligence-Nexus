@@ -11,7 +11,7 @@ from fastapi import Depends, HTTPException
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 from .providers import PullInput, request_report
-from .advanced import AdvancedInput, validate_window, ga4_snapshot
+from .advanced import AdvancedInput, validate_window, ga4_snapshot, RealtimeInput, ga4_realtime
 
 PROVIDERS={"GA4":"GA4","Search Console":"GSC","Ahrefs":"AHREFS","Similarweb":"SIMILARWEB"}
 class ScheduleInput(BaseModel):
@@ -207,6 +207,42 @@ def install(app,db,site,log,require_user,now):
             return {"report":report,"created":created}
         finally:
             manual_google_inflight.discard(key)
+
+    realtime_last={}
+
+    @app.post("/api/sync/realtime")
+    async def realtime_pull(item:RealtimeInput,user_id:int=Depends(require_user)):
+        if not item.authorized:raise HTTPException(422,"Authorize property-wide realtime reporting")
+        with db() as c:
+            selected=site(c,item.site_id,user_id)
+            if selected["demo"]:raise HTTPException(409,"Demo websites cannot request Google data")
+            p=c.execute("SELECT * FROM site_profiles WHERE site_id=?",(item.site_id,)).fetchone()
+            profile=dict(p) if p else {}
+            source=credential_source(c,item.site_id,"GA4")
+        if not configured(source,"GA4"):raise HTTPException(503,"Configure Google credentials for this website first")
+        key=(item.site_id,"GA4")
+        if key in manual_google_inflight:raise HTTPException(409,"A GA4 report is already running")
+        stamp=time.monotonic()
+        for old,when in list(realtime_last.items()):
+            if stamp-when>=60:realtime_last.pop(old,None)
+        if item.site_id in realtime_last:raise HTTPException(429,"Wait one minute between realtime report requests")
+        realtime_last[item.site_id]=stamp
+        manual_google_inflight.add(key)
+        try:
+            def pull():
+                with httpx.Client(timeout=20,follow_redirects=False,trust_env=False) as client:
+                    return ga4_realtime(client,credential(client,source,"GA4"),profile)
+            started=now()
+            report=await run_in_threadpool(pull)
+            with db() as c:
+                current=site(c,item.site_id,user_id)
+                p=c.execute("SELECT * FROM site_profiles WHERE site_id=?",(item.site_id,)).fetchone()
+                active=c.execute("SELECT disabled FROM accounts WHERE id=?",(user_id,)).fetchone()
+                if current["demo"] or current["url"]!=selected["url"] or (dict(p) if p else {})!=profile or not active or active["disabled"]:
+                    raise HTTPException(409,"Website configuration changed; retry after checking settings")
+                log(c,user_id,"analytics.realtime","Property-wide GA4 realtime report retrieved")
+            return {"report":report,"started":started,"retrieved":now()}
+        finally:manual_google_inflight.discard(key)
 
     @app.get("/api/sync/google-status/{site_id}")
     async def google_status(site_id:int,user_id:int=Depends(require_user)):

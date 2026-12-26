@@ -15,7 +15,7 @@ import time
 import httpx
 from unittest.mock import patch
 from ztin.providers import PullInput, request_report
-from ztin.advanced import AdvancedInput, ga4_snapshot, validate_window, METRICS, BREAKDOWNS
+from ztin.advanced import AdvancedInput, ga4_snapshot, validate_window, METRICS, BREAKDOWNS, RealtimeInput, ga4_realtime
 from ztin.security import SecurityPassword, ConfirmMFA, Code, totp
 from ztin.agency import Invite, Join, AgencyPlan, Review
 from ztin.sync import ScheduleInput, StoredGooglePull, google_pull_period, period
@@ -357,6 +357,39 @@ class CoreTest(unittest.TestCase):
         self.assertEqual(google_pull_period(item(provider="Search Console"),today),(date(2026,12,23),date(2026,12,23)))
         for x in (item(authorized=False),item(provider="Ahrefs"),item(start="2026-01-01"),item(start="2026-12-26",end="2026-12-26"),item(start="2024-01-01",end="2026-12-20"),item(start="2026-12-20",end="2026-12-19")):
             with self.assertRaises(HTTPException):google_pull_period(x,today)
+
+    def test_realtime_provider(self):
+        calls=[]
+        def handler(request):
+            body=json.loads(request.content);calls.append(body)
+            self.assertTrue(str(request.url).endswith('/properties/123:runRealtimeReport'))
+            self.assertNotIn('dimensionFilter',body)
+            ds=[d['name'] for d in body['dimensions']];ms=[m['name'] for m in body['metrics']]
+            labels,values=([],['3','8','5']) if not ds else (['UAE','Dubai'],['2']) if ds==['country','city'] else (['04'],['2'])
+            return httpx.Response(200,json={'dimensionHeaders':[{'name':x} for x in ds], 'metricHeaders':[{'name':x} for x in ms], 'rowCount':1,'rows':[{'dimensionValues':[{'value':x} for x in labels],'metricValues':[{'value':x} for x in values]}]})
+        with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+            report=ga4_realtime(client,'fixture',{'ga4_property':'123'})
+        self.assertEqual(len(calls),3);self.assertEqual(report['scope'],'property');self.assertEqual(report['totals']['activeUsers'],3)
+        self.assertEqual(report['geography'][0]['city'],'Dubai');self.assertEqual(report['minutes'],[{'minute':4,'events':2}])
+        for code in (403,429,500):
+            with httpx.Client(transport=httpx.MockTransport(lambda r:httpx.Response(code))) as client:
+                with self.assertRaises(HTTPException):ga4_realtime(client,'fixture',{'ga4_property':'123'})
+        with httpx.Client(transport=httpx.MockTransport(lambda r:httpx.Response(200,json={'rowCount':1,'rows':[]}))) as client:
+            with self.assertRaises(HTTPException):ga4_realtime(client,'fixture',{'ga4_property':'123'})
+
+    def test_realtime_authorization_throttle_and_no_observations(self):
+        s=self.call('register',SiteInput(name='Realtime',url='https://realtime.example.org'),1)
+        self.call('signup',Registration(name='Other',email='other@example.org',password='long-password-123'))
+        item=RealtimeInput(site_id=s['id'],authorized=True)
+        async def inline(fn,*args):return fn(*args)
+        with patch('ztin.sync.configured',return_value=True),patch('ztin.sync.credential',return_value='fixture'),patch('ztin.sync.ga4_realtime',return_value={'scope':'property'}) as pull,patch('ztin.sync.run_in_threadpool',inline):
+            with self.assertRaises(HTTPException):self.call('realtime_pull',RealtimeInput(site_id=s['id'],authorized=False),1)
+            with self.assertRaises(HTTPException):self.call('realtime_pull',item,2)
+            pull.assert_not_called()
+            self.assertEqual(self.call('realtime_pull',item,1)['report']['scope'],'property')
+            with self.assertRaises(HTTPException) as throttle:self.call('realtime_pull',item,1)
+            self.assertEqual(throttle.exception.status_code,429)
+        self.assertEqual(self.call('metrics',s['id'],1),[])
 
     def test_sync_opt_in_and_periods(self):
         s=self.call("register",SiteInput(name="Sync",url="https://sync.example.org"),1)
