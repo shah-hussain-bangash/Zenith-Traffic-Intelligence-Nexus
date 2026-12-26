@@ -15,6 +15,7 @@ from .enterprise import install as install_enterprise
 from .providers import install as install_providers
 from .security import install as install_security, login_mfa, recovery_reset
 from .sync import install as install_sync
+from .qa import install as install_qa
 from .agency import install as install_agency
 from .billing import install as install_billing
 from .growth import install as install_growth
@@ -188,9 +189,11 @@ def create_app(db_path: Path | str | None = None):
     @asynccontextmanager
     async def lifespan(application):
         await application.state.sync_startup()
+        await application.state.qa_startup()
         try:
             yield
         finally:
+            await application.state.qa_shutdown()
             await application.state.sync_shutdown()
 
     app = FastAPI(title="Zenith Traffic Intelligence Nexus", version="0.8.0",lifespan=lifespan)
@@ -535,6 +538,7 @@ def create_app(db_path: Path | str | None = None):
     install_agency(app,db,site,log,require_user,now)
     install_billing(app,db,log,require_user,now)
     install_growth(app,db,site,log,require_user,now)
+    install_qa(app,db,log,require_user,now)
     return app
 
 

@@ -5,7 +5,7 @@ let profile;
 async function syncSiteControls(){const rows=await request("/api/sites");const selected=q("campaignSite").value;const available=rows.filter(s=>!s.demo);q("campaignSite").replaceChildren(new Option("Choose registered site",""),...available.map(s=>{const o=new Option(s.name,s.id);o.dataset.url=s.url;return o}));if(available.some(s=>String(s.id)===selected))q("campaignSite").value=selected;else if(available.some(s=>String(s.id)===q("selected").value))q("campaignSite").value=q("selected").value;q("wizardSubmit").disabled=!available.length;document.dispatchEvent(new Event("ztin-campaign-site-options"));syncReport();}
 function syncReport(){const id=q("selected").value;const link=q("reportLink");link.hidden=!id;if(id){link.href="/api/sites/"+encodeURIComponent(id)+"/report";q("reportStatus").textContent="Report ready for the currently selected website.";}else{link.removeAttribute("href");q("reportStatus").textContent="Select a website to download its report.";}}
 const transitions={planned:[["in_progress","Start planning"],["cancelled","Cancel plan"]],in_progress:[["paused","Pause"],["completed","Mark complete"],["cancelled","Cancel plan"]],paused:[["in_progress","Resume"],["cancelled","Cancel plan"]],completed:[],cancelled:[]};
-let campaignRows=[],visibleCampaignRows=[];
+let campaignRows=[],visibleCampaignRows=[],qaState={worker_enabled:false,jobs:[]};
 const statusLabels={planned:"Planned",in_progress:"In progress",paused:"Paused",completed:"Completed",cancelled:"Cancelled"};
 function selectOptions(select,entries,label){
   const previous=select.value;select.replaceChildren(new Option(label,"all"),...entries.map(([value,name])=>new Option(name,value)));
@@ -31,7 +31,23 @@ function renderCampaigns(){
     status.append(node("span",statusLabels[c.status]||c.status,"campaign-status status-"+c.status));
     goal.append(node("strong",c.target==null?"Not set":Number(c.target).toLocaleString()+(c.channel==="Website QA"?" checks":" target visits")),node("small",c.budget==null?"No budget":c.currency+" "+Number(c.budget).toLocaleString()));
     dates.append(node("small",c.start),node("small","to "+c.end));
-    for(const [next,label] of transitions[c.status]||[]){
+    if(c.channel==="Website QA"){
+      const job=qaState.jobs.find(j=>j.id===c.id);
+      if(job?.state){
+        status.append(node("small","QA: "+job.state));
+        goal.append(node("small",job.completed+" of "+job.target+" attempts · "+job.successful+" successful"));
+        if(["scheduled","running"].includes(job.state))dates.append(node("small","Earliest next: "+new Date(job.next_run*1000).toLocaleString()));
+        for(const [action,label] of (["scheduled","running"].includes(job.state)?[["pause","Pause QA"],["stop","Stop QA"]]:job.state==="paused"?[["resume","Resume QA"],["stop","Stop QA"]]:[])){
+          const b=node("button",label,"secondary");b.type="button";b.onclick=guarded(async()=>{b.disabled=true;try{await request("/api/qa/"+c.id+"/control",{action});await loadCampaigns();say("QA job "+action+" requested. An in-flight check may finish.")}finally{b.disabled=false}});buttons.append(b);
+        }
+        const logButton=node("button","Check results","secondary");logButton.type="button";logButton.onclick=guarded(()=>showQAResults(c));buttons.append(logButton);
+      }else if(!["completed","cancelled"].includes(c.status)){
+        const b=node("button","Schedule QA","");b.type="button";b.disabled=!qaState.worker_enabled||!job?.allowed;
+        b.onclick=guarded(async()=>{if(!confirm("I authorize up to "+c.target+" identifiable HTTPS HEAD checks on "+c.site_name+". No analytics events are sent. Continue?"))return;b.disabled=true;try{await request("/api/qa/"+c.id+"/schedule",{authorized:true});say("QA job scheduled (Dubai dates).");await loadCampaigns()}finally{b.disabled=false}});buttons.append(b);
+        if(b.disabled)goal.append(node("small","Enable QA worker and approve hostname in .env.local"));
+      }
+    }
+    for(const [next,label] of (c.channel==="Website QA"?(qaState.jobs.find(j=>j.id===c.id)?.state?[]:(transitions[c.status]||[]).filter(([next])=>next==="cancelled")):transitions[c.status]||[])){
       const b=node("button",label,"secondary");b.type="button";
       b.onclick=guarded(async()=>{if(next==="cancelled"&&!confirm("Cancel this campaign plan?"))return;b.disabled=true;try{await request("/api/campaigns/"+c.id+"/status",{status:next});say("Campaign planning status updated. No external campaign delivered.");await loadCampaigns();}finally{b.disabled=false;}});buttons.append(b);
     }
@@ -42,11 +58,21 @@ function renderCampaigns(){
   q("campaignList").replaceChildren(...rows);
 }
 async function loadCampaigns(){
-  campaignRows=await request("/api/campaigns");
+  [campaignRows,qaState]=await Promise.all([request("/api/campaigns"),request("/api/qa/jobs")]);
   const sites=[...new Map(campaignRows.map(c=>[String(c.site_id),c.site_name])).entries()].sort((a,b)=>a[1].localeCompare(b[1]));
   const channels=[...new Set(campaignRows.map(c=>c.channel))].sort().map(c=>[c,c]);
   selectOptions(q("campaignWebsiteFilter"),sites,"All websites");selectOptions(q("campaignChannelFilter"),channels,"All channels");campaignSummary();renderCampaigns();
 }
+async function showQAResults(c){
+  const rows=await request("/api/qa/"+c.id+"/checks");
+  q("qaResultTitle").textContent=c.name+" — QA check results";
+  q("qaResultPanel").hidden=false;
+  q("qaResults").replaceChildren(...rows.map(r=>{const tr=node("tr");for(const value of [new Date(r.started*1000).toLocaleString(),r.result,r.status_code??"—",r.latency_ms==null?"—":r.latency_ms+" ms"])tr.append(node("td",String(value)));return tr}));
+  q("qaResultEmpty").hidden=rows.length>0;
+  q("qaResultPanel").scrollIntoView({block:"nearest"});
+}
+q("qaResultClose").onclick=()=>{q("qaResultPanel").hidden=true};
+q("qaRefresh").onclick=guarded(loadCampaigns);
 function exportCampaigns(){
   if(!visibleCampaignRows.length)return;
   const output={type:"ztin_campaign_plans",note:"Targets and budgets are planning assumptions, not actual delivered traffic.",campaigns:visibleCampaignRows.map(c=>({website:c.site_name,name:c.name,channel:c.channel,status:c.status,start:c.start,end:c.end,objective:c.objective,audience:c.audience,budget:c.budget,currency:c.currency,target:c.target,utm_url:c.utm_url}))};

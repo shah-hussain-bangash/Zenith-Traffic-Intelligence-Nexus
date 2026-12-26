@@ -172,6 +172,43 @@ class CoreTest(unittest.TestCase):
         self.assertTrue(data["demo"])
         self.assertEqual(sum(r["value"] for r in data["rows"]),920)
 
+    def test_qa_worker_authorization_and_isolated_results(self):
+        from ztin.qa import QASchedule, QAControl, DUBAI
+        from datetime import datetime, timedelta
+        today=datetime.now(DUBAI).date()
+        site=self.call("register",SiteInput(name="Monitor",url="https://example.org"),1)
+        plan=self.call("create_campaign",CampaignInput(site_id=site["id"],name="QA",channel="Website QA",objective="Monitor availability",start=today,end=today+timedelta(days=1),target=1),1)
+        cid=plan["id"]
+        with patch.dict(os.environ,{"ZTIN_QA_WORKER":"1","ZTIN_QA_ALLOWED_HOSTS":"example.org"}),patch("ztin.qa.head_check",return_value=("ok",200,42)) as check:
+            with self.assertRaises(HTTPException):self.call("qa_schedule",cid,QASchedule(authorized=False),1)
+            with self.assertRaises(HTTPException):self.call("qa_schedule",cid,QASchedule(authorized=True),999)
+            self.assertEqual(self.call("qa_schedule",cid,QASchedule(authorized=True),1)["state"],"scheduled")
+            with self.assertRaises(HTTPException):self.call("qa_schedule",cid,QASchedule(authorized=True),1)
+            self.call("qa_control",cid,QAControl(action="pause"),1)
+            self.assertFalse(self.app.state.qa_tick())
+            check.assert_not_called()
+            self.call("qa_control",cid,QAControl(action="resume"),1)
+            self.assertTrue(self.app.state.qa_tick())
+            check.assert_called_once_with("https://example.org")
+            self.assertFalse(self.app.state.qa_tick())
+            jobs=self.call("qa_jobs",1)["jobs"]
+            self.assertEqual((jobs[0]["state"],jobs[0]["completed"],jobs[0]["successful"]),("completed",1,1))
+            checks=self.call("qa_checks",cid,1)
+            self.assertEqual((checks[0]["status_code"],checks[0]["latency_ms"]),(200,42))
+            with self.assertRaises(HTTPException):self.call("qa_checks",cid,999)
+            self.assertEqual(self.call("qa_jobs",999)["jobs"],[])
+            self.assertEqual(json.loads(self.call("report",site["id"],1).body)["metrics"],[])
+
+    def test_qa_target_validation_and_dns_block(self):
+        from ztin.qa import allowed_host, public_address, head_check
+        with patch.dict(os.environ,{"ZTIN_QA_ALLOWED_HOSTS":"example.org,127.0.0.1"}):
+            self.assertEqual(allowed_host("https://example.org"),"example.org")
+            for url in ("http://example.org","https://example.org:444","https://127.0.0.1","https://example.org/path","https://evil.org","https://example.org@evil.org"):
+                self.assertIsNone(allowed_host(url))
+            with patch("ztin.qa.socket.getaddrinfo",return_value=[(2,1,6,"",("127.0.0.1",443))]):
+                with self.assertRaises(ValueError):public_address("example.org")
+                self.assertEqual(head_check("https://example.org"),("blocked",None,None))
+
     def test_website_qa_campaign_is_planning_only(self):
         site=self.call("register",SiteInput(name="QA website",url="https://example.org"),1)
         item=CampaignInput(site_id=site["id"],name="Authorized QA",channel="Website QA",objective="Verify separate test analytics",start="2026-12-26",end="2026-12-27",target=3)
