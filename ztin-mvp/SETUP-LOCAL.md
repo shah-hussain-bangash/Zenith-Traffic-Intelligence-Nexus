@@ -48,6 +48,17 @@ Select the website and enable GA4 / Search Console in Scheduled analytics. Confi
 
 With local Google credentials configured, open Scheduled analytics, select the website and use Google report retrieval. Choose GA4 or Search Console, authorize the request and click Sync now for the latest scheduled day, or choose a start and end date and click Import historical report. The result reports new observations, existing duplicate periods, or an empty provider response. Historical windows are aggregate reports (not daily series); do not add overlapping windows. Existing records and scheduled settings remain unchanged. The server uses only the selected site's configured credentials.
 
+### Share one Google authorization across explicitly approved websites
+
+Keep the existing Google credentials on the source website. Register the additional websites, save each site's own GA4 property ID and Search Console reference, and check their numeric IDs and account_id in /api/sites while signed in. In the existing private .env.local file, add the following example for ZTIN account 1, source site 1 and approved target sites 2 and 3 (replace all IDs with actual values):
+
+```dotenv
+ZTIN_GOOGLE_SHARED_ACCOUNT_1_SOURCE_SITE_ID=1
+ZTIN_GOOGLE_SHARED_ACCOUNT_1_TARGET_SITE_IDS=2,3
+```
+
+Do not overwrite the existing file or add credentials to GitHub. Recreate the local container using the existing compose and network override. Under Scheduled analytics select a target website and check whether its Google provider status shows shared credentials loaded; use Sync now before enabling its schedule. Each target must belong to the same account as the source, be explicitly listed, and be a non-demo site; credentials configured directly on a target take precedence. No wildcard, transitive sharing, or sharing with other ZTIN accounts is allowed. Removing a target from the list and recreating the container removes shared access for that target. The Google account itself must have access to each target's actual analytics property. Discovery and bulk automatic property matching are not included in this update.
+
 ### Ahrefs and Similarweb
 1. Obtain authorized API access from the corresponding account. API availability and charges depend on subscription and quotas.
 2. For manual pulls, use Connections and the authorized API key. Ahrefs accepts one snapshot date and reports estimated monthly organic visits; Similarweb requires complete calendar months and reports worldwide monthly estimates.
