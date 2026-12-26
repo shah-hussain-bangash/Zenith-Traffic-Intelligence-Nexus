@@ -24,6 +24,7 @@ class StoredGooglePull(BaseModel):
     authorized:bool
     start:date|None=None
     end:date|None=None
+    daily:bool=False
 
 def google_pull_period(item,today=None):
     if not item.authorized or item.provider not in {"GA4","Search Console"}:
@@ -146,7 +147,7 @@ def install(app,db,site,log,require_user,now):
             def pull():
                 with httpx.Client(timeout=20,follow_redirects=False,trust_env=False) as client:
                     token=credential(client,source,item.provider)
-                    report=PullInput(site_id=item.site_id,provider=item.provider,start=start,end=end,credential=token,authorized=True)
+                    report=PullInput(site_id=item.site_id,provider=item.provider,start=start,end=end,credential=token,authorized=True,daily=item.daily)
                     return request_report(client,report,url,profile)
             rows=await run_in_threadpool(pull)
             with db() as c:
