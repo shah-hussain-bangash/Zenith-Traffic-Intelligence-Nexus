@@ -28,6 +28,22 @@ Open `http://127.0.0.1:8001`, create or sign in to your container-local account,
 4. For one-time pulls, use your temporary OAuth access token directly in Connections. ZTIN does not store the token. Select the correct report period.
 5. For automated sync, set the per-site client ID, secret and refresh token in `.env.local` using the variable names in the example (replace SITE_ID with the actual numeric site id). Keep the file private, never paste tokens in chat, and do not reuse the same secrets with an unrelated database or account.
 
+
+### Recommended private local setup (no OAuth Playground tokens to copy)
+If credentials or tokens were exposed, first revoke ZTIN's Google Account grant and rotate the client secret. Do not reuse exposed credentials. In the existing Google web OAuth client, add the exact authorized redirect URI `http://127.0.0.1:8765/oauth/callback`; the helper uses a temporary loopback listener on your PC. Keep the app's GA4 and Search Console read-only scopes and authorized test user. In the signed-in ZTIN portal, register the site, save the real GA4 property ID and matching Search Console property in Portfolio, and find the numeric ZTIN site ID at `http://127.0.0.1:8001/api/sites` (not the GA4 property ID).
+
+From `ztin-mvp` on Windows run:
+```powershell
+.\.venv\Scripts\python.exe tools\connect_google.py
+```
+If your local Python is available without a venv, use `python tools/connect_google.py`. Enter the numeric site ID, client ID and **fresh** client secret at the private prompts. Select the authorized Google account in the browser and approve the two read-only scopes. Do not share screenshots of OAuth callbacks, secrets, tokens, or the private env file. The one-time callback uses state and PKCE; the helper saves the refresh token with provider-specific names in `.env.local` without displaying it. It sets the local worker flag, preserves other env settings and does not enable schedules for individual providers. Existing target-site OAuth credentials are replaced. The local file is gitignored; restrict access to your PC account. For sustained use, note that external Testing-mode refresh tokens expire after seven days.
+
+Recreate the local container using the same network options as your existing deployment (e.g. where the network override exists):
+```powershell
+docker compose -f compose.yaml -f compose.ztin-network.yaml up -d --force-recreate
+```
+Select the website and enable GA4 / Search Console in Scheduled analytics. Confirm job status and the imported observations; a token exchange alone does not prove property/report access. Do not publish configuration or credentials. The helper is tested with offline mocks; a live callback and report pull need operator verification.
+
 ### Ahrefs and Similarweb
 1. Obtain authorized API access from the corresponding account. API availability and charges depend on subscription and quotas.
 2. For manual pulls, use Connections and the authorized API key. Ahrefs accepts one snapshot date and reports estimated monthly organic visits; Similarweb requires complete calendar months and reports worldwide monthly estimates.
