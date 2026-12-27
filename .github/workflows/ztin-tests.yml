@@ -40,7 +40,6 @@ jobs:
       ZTIN_QA_PAGE_VISITS: "0"
       ZTIN_QA_GA4_ENABLED: "0"
       ZTIN_QA_BROWSER_SNAPSHOT: "0"
-      ZTIN_DB: ${{ runner.temp }}/ztin-ci.sqlite3
       PYTHONUTF8: "1"
     steps:
       - name: Check out source
@@ -56,4 +55,6 @@ jobs:
       - name: Install application dependencies
         run: python -m pip install -r requirements.txt
       - name: Run unit and in-process HTTP tests
+        env:
+          ZTIN_DB: ${{ runner.temp }}/ztin-ci.sqlite3
         run: python -m unittest discover -s tests -v
