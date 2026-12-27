@@ -1,274 +1,101 @@
 # Zenith Traffic Intelligence Nexus (ZTIN)
 
-**Enterprise Traffic Intelligence & Organic Growth Platform**
+**A runnable local traffic-intelligence and growth-workflow MVP built with FastAPI, SQLite and a vanilla JavaScript portal.**
 
-Architecture comparison and design proposal. This document contains a public-facing conceptual design only; no private infrastructure, client data, production configuration or credentials.
+[![ZTIN tests](https://github.com/shah-hussain-bangash/Zenith-Traffic-Intelligence-Nexus/actions/workflows/ztin-tests.yml/badge.svg)](https://github.com/shah-hussain-bangash/Zenith-Traffic-Intelligence-Nexus/actions/workflows/ztin-tests.yml)
 
-## ZTIN 0.3 — Public website and customer portal
+ZTIN brings website records, source-labelled analytics, report synchronization, reviewed growth proposals and limited publishing workflows into one local application. It keeps measured observations, external estimates, manually supplied data, illustrative demos and synthetic QA distinguishable.
 
-[Source code, setup and limitations](ztin-mvp/README.md).
+**Current delivery scope: local operation, optional local Docker, and Stripe test mode.** The enterprise architecture documents describe a broader target; they are not evidence of a deployed enterprise service or proven audience growth.
 
-The customer journey now includes a public homepage, free local signup, login/logout, one-time recovery codes, password change, account-scoped website records and analytics, campaign planning, recommendations, JSON reports, and local account administration. The first local account is administrator. Provider connections remain explicitly unconnected and domains unverified; no real campaign delivery, production identity, subscriptions or billing are implemented.
+[Run locally](ztin-mvp/README.md) · [Detailed setup](ztin-mvp/SETUP-LOCAL.md) · [Verification baseline](docs/verification/step-01-ci-baseline.md)
 
-Run the existing Uvicorn command and open the homepage, then sign up. The version uses a new local SQLite database; older records remain intact but are not automatically migrated. Five direct workflow tests passed; HTTP/browser verification remains pending.
+## What is implemented
 
-## ZTIN 0.4 — Refined public website and portal experience
+| Area | Current implementation | Verification boundary |
+|---|---|---|
+| Public site and portal | Homepage, free signup, session login/logout, recovery, account and admin views | Core and in-process HTTP tests; rendered browser acceptance pending |
+| Website portfolio | Account-owned sites, bulk import, client references and portfolio reporting | Includes a 320-site fixture test; not a 320-site production benchmark |
+| Analytics | Manual imports, GA4 historical/advanced/realtime adapters, Search Console totals/top queries/pages, Ahrefs and Similarweb adapters | Mocked provider tests; live account acceptance is separate |
+| Report synchronization | Opt-in persistent jobs, Google token refresh, explicit same-account credential sharing and status history | Single-process worker; minimum scheduled interval is 24 hours |
+| Agency collaboration | Per-site viewer/planner invitations, reports, proposals and membership revocation | Local role/isolation tests; not a full organization-tenancy product |
+| Growth planning | Rule-based proposals, optional structured AI response, payload-bound review and export | AI provider calls need configuration and live acceptance; approval is not execution |
+| Organic social | A reviewed, scheduled Facebook Page post with explicit destination and bounded dispatch | Mocked publisher tests; actual publishing and resulting audience growth are unverified |
+| Billing | Stripe sandbox checkout, webhook processing, subscription status and customer portal adapter | Test mode only; plan entitlements and consistent account billing labels remain open |
+| Account controls | Password/session controls, optional SMTP verification, optional authenticator MFA and scoped API keys | Local implementation; hosted identity and secret-storage hardening remain open |
+| QA telemetry | Opt-in allowlisted HEAD/GET checks, dedicated QA analytics lab and optional inert offline outline rendering | Separate from genuine audience KPIs; outline rendering is not original-site visual QA |
 
-New light SaaS homepage with a dark illustrative product preview, distinct branding, mobile navigation, shared browser-local logo, password visibility control, dedicated portal views and search/filter controls. No backend growth or provider capability claims changed. Five core workflow tests passed, along with JavaScript syntax and DOM binding checks. Live browser visual quality remains unverified.
+## Start the local application
 
-## Runnable source code — ZTIN 0.4 local MVP
-
-[Open source code and setup guide](ztin-mvp/README.md).
+Use **Python 3.12 or newer**. CI targets Linux with Python 3.12/3.13 and Windows with Python 3.12.
 
 ```powershell
 git clone https://github.com/shah-hussain-bangash/Zenith-Traffic-Intelligence-Nexus.git
 cd Zenith-Traffic-Intelligence-Nexus\ztin-mvp
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m uvicorn ztin.app:app --host 127.0.0.1 --port 8000
+.\.venv\Scripts\python.exe -m uvicorn ztin.app:app --host 127.0.0.1 --port 8001
 ```
 
-Open http://127.0.0.1:8000. This local MVP includes a responsive dashboard, FastAPI, SQLite, registry, manual metrics, an illustrative demo, rule-based organic recommendations, exact-hash approval, plan export and activity history. No live provider integration, production authentication, LLM or website publishing. Three core workflow tests passed; Python/JavaScript syntax validation passed. Three separate HTTP/ASGI tests were skipped after the local harness stalled and socket access was denied. Live browser interaction remains unverified.
+Open **http://127.0.0.1:8001**. Sign up for a free local account, keep the one-time recovery code private, and use the clearly labelled demo or import authorized observations. The first account in a new database becomes local administrator.
 
-## Architecture evolution — ZTIN 2.0
+Linux/macOS: use `python3 -m venv .venv` and `.venv/bin/python` in place of the Windows Python path.
 
-[Explore the advanced agentic organic growth architecture](docs/architecture/ztin-v2-agentic-growth.md).
+For Docker, provider credentials, SMTP, Stripe sandbox and optional workers, follow [SETUP-LOCAL.md](ztin-mvp/SETUP-LOCAL.md). Docker binds the app to localhost port 8001. No credentials are needed to run the offline test suite.
 
-The expanded design introduces 24 proposed growth capabilities, seven bounded agents, separate intelligence/control/execution/measurement planes, approval-bound publishing, backend data contracts, evidence-driven optimization, and reliability/security gates. These are planned capabilities, not verified deployed features.
- 
-## Architecture evolution — ZTIN 2.1
+## Run all tests
 
-[Explore the complete traffic-source and audience acquisition backend architecture](docs/architecture/ztin-v2.1-audience-acquisition.md).
+From `ztin-mvp` on PowerShell:
 
-This extension maps real traffic sources to authorized backend workflows, audience choices, website delivery, conversions and measurement. It includes 20 supplementary capability ideas, nine candidate API service boundaries, channel-based measurement and validation gates. Proposed features are not implemented or benchmarked.
-
-### ZTIN — Enterprise Traffic Growth Architecture
-
-![ZTIN — Enterprise Traffic Growth Architecture](docs/architecture/ztin-enterprise-traffic-growth-architecture.svg)
-
-[Open full-size architecture image](docs/architecture/ztin-enterprise-traffic-growth-architecture.svg)
-
-<details>
-<summary>View the editable Mermaid architecture diagram</summary>
-
-
-```mermaid
-flowchart TD
- subgraph INPUTS["Authorized intelligence sources"]
-  GSC["Search Console and search demand"]
-  GA["GA4 and conversion reports"]
-  SEO["Keyword and competitor research"]
-  CRM["Consented CRM and campaign insights"]
-  SITE["Verified website inventory and page audits"]
- end
- subgraph BACKEND["ZTIN growth backend"]
-  GW["API gateway, IAM and site ownership policy"]
-  ING["Read-only connector jobs and normalized data"]
-  DATA[("Metrics, content graph and evidence store")]
-  ORCH["Durable workflow scheduler and queues"]
-  AI["AI opportunity, SEO, editorial and acquisition agents"]
-  PLAN["Channel plan, target page, budget and evidence"]
-  GATE{"Approval, privacy and quality gate"}
-  DISP["Supported publishing and campaign adapters"]
- end
- GSC --> ING
- GA --> ING
- SEO --> ING
- CRM --> ING
- SITE --> GW
- GW --> ING
- GW --> ORCH
- ING --> DATA
- DATA --> AI
- ORCH --> AI
- AI --> PLAN --> GATE
- GATE -->|Approved scoped action| DISP
- GATE -->|Revise or reject| PLAN
- subgraph CHANNELS["Genuine audience acquisition channels"]
-  ORGANIC["Organic search and local search"]
-  AID["AI discovery and public citations"]
-  SOCIAL["Organic social and communities"]
-  REF["Earned referrals and digital PR"]
-  PAID["Approved paid search, social and display"]
-  EMAIL["Opt-in email and CRM campaigns"]
-  DIRECT["Returning and brand-aware visitors"]
- end
- DISP -->|Improve and publish pages| ORGANIC
- DISP -->|Useful public content| AID
- DISP -->|Approved posts| SOCIAL
- DISP -->|Legitimate outreach| REF
- DISP -->|Approved budget and campaign| PAID
- DISP -->|Consent-checked campaigns| EMAIL
- DISP -->|Brand and retention improvements| DIRECT
- ORGANIC --> VIS["Real audience chooses to visit"]
- AID --> VIS
- SOCIAL --> VIS
- REF --> VIS
- PAID --> VIS
- EMAIL --> VIS
- DIRECT --> VIS
- VIS --> CDN["DNS, CDN and HTTPS"]
- CDN --> WEB["Owned websites and landing pages"]
- WEB --> ENG["Engagement, inquiries and conversions"]
- ENG --> MEAS["First-party analytics and consent policy"]
- MEAS --> REC["Attribution, metric provenance and reconciliation"]
- EXT["Ahrefs and Similarweb estimates"] --> REC
- REC --> DASH["Growth dashboard and evaluation"]
- DASH --> DATA
- QA["Authorized synthetic QA worker"] --> QT["Isolated reliability telemetry"]
- QT --> DASH
- classDef input fill:#284f75,color:#fff,stroke:#7da6cc
- classDef backend fill:#245763,color:#fff,stroke:#80b1bf
- classDef channel fill:#24684f,color:#fff,stroke:#79ba97
- classDef safety fill:#674680,color:#fff,stroke:#b9a0d7
- classDef measure fill:#3d4f66,color:#fff,stroke:#8cabc9
- class GSC,GA,SEO,CRM,SITE input
- class GW,ING,DATA,ORCH,AI,PLAN,DISP backend
- class GATE,QA,QT safety
- class ORGANIC,AID,SOCIAL,REF,PAID,EMAIL,DIRECT,VIS,WEB,ENG channel
- class CDN,MEAS,REC,EXT,DASH measure
+```powershell
+$env:ZTIN_HTTP_TESTS = "1"
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-</details>
+Linux/macOS:
 
-This proposed architecture connects genuine audience discovery and acquisition channels with the ZTIN backend, owned sites, conversion measurement and continuous optimization. Authorized synthetic QA is reported separately.
-
-## Executive comparison
-
-Traffic Creator describes configurable browser-simulated website visits for testing and measurement. ZTIN proposes a different, complementary approach: a closed-loop SEO and audience-growth system that discovers genuine search demand, prioritizes improvements, validates content changes and measures outcomes after publication.
-
-No claims of measured superiority, deployed capabilities or guaranteed search rankings are made.
-
-## 1. Traffic Creator — public reference architecture
-
-```mermaid
-flowchart TD
- A["Customer campaign setup"] --> B["Campaign management"]
- B --> C["Delivery orchestration (inferred)"]
- C --> D["Configurable browser-simulated sessions"]
- D --> E["Target site"]
- D --> F["Analytics measurement"]
- E --> F
- F --> G["Campaign reporting"]
- G --> A
- classDef control fill:#23476c,color:#fff,stroke:#567da2
- classDef delivery fill:#775228,color:#fff,stroke:#b58b52
- classDef data fill:#2d6254,color:#fff,stroke:#65a38b
- class A,B,C control
- class D,E delivery
- class F,G data
+```bash
+ZTIN_HTTP_TESTS=1 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-The provider publicly describes simulated browser sessions, configurable campaigns and analytics reporting. The internal orchestration, cloud provider, databases and implementation are not independently verified. Its sales and search-ranking outcomes are not guaranteed.
+The reviewed application baseline `f619d14` passed **45 tests** on Python 3.12, including the three opt-in HTTP/ASGI tests. Those tests use an in-process ASGI transport, not a running public server. Provider/publisher/billing calls are mocked; a passing suite does not prove live connectivity, browser appearance, Docker behavior, production security or commercial results.
 
-## 2. ZTIN — proposed organic growth architecture
+[GitHub Actions results](https://github.com/shah-hussain-bangash/Zenith-Traffic-Intelligence-Nexus/actions/workflows/ztin-tests.yml) are the authority for hosted runs of each revision. See the [verification record](docs/verification/step-01-ci-baseline.md) for scope.
 
-```mermaid
-flowchart TD
- U["Website operator"] --> H["Growth control center"]
- H --> I["Website inventory and authorized connectors"]
- I --> A["Search and analytics ingestion"]
- A --> K["Keyword research and search intent"]
- A --> T["Technical SEO and content quality audits"]
- K --> P["Prioritization engine"]
- T --> P
- P --> E["AI recommendations and editorial review"]
- E --> R{"Human approval and validation"}
- R -->|Approved| W["Publish approved improvements"]
- R -->|Revise| E
- W --> S["Search engine discovery and indexing"]
- S --> V["Real search visitors"]
- V --> C["Website engagement and conversions"]
- C --> M["Measured outcomes and analytics"]
- M --> A
- Q["Authorized synthetic QA"] --> X["Separate QA telemetry"]
- X --> H
- classDef control fill:#214c70,color:#fff,stroke:#6599c6
- classDef growth fill:#24634e,color:#fff,stroke:#67ad8d
- classDef govern fill:#5b447e,color:#fff,stroke:#a78bca
- classDef measure fill:#344962,color:#fff,stroke:#7c9ebd
- class H,I,A control
- class K,T,P,W,S,V,C growth
- class E,R,Q,X govern
- class M measure
-```
+## Architecture and measurement
 
-## 3. Why the proposed architecture is more comprehensive for organic growth
+![ZTIN target architecture](docs/architecture/ztin-enterprise-traffic-growth-architecture.svg)
 
-| Dimension | Traffic Creator (public description) | ZTIN (proposed) | Value for genuine organic growth |
-|---|---|---|---|
-| Core objective | Configurable simulated visits | Genuine audience discovery and acquisition | Focus on demand, not generated counts |
-| Demand discovery | Not established by public documentation | Search-intent and keyword opportunity analysis | Target relevant queries |
-| Technical SEO | Not established | Crawlability, sitemap and canonical checks | Improve discoverability and reduce technical impediments |
-| Content quality | Not established | Editorial review and evidence-based updates | Improve usefulness and relevance |
-| Publishing | Campaign configuration | Approved site changes with validation and rollback | Make sustainable improvements |
-| Analytics | Campaign reporting and GA4 visibility | First-party analytics and external estimate reconciliation | Distinguish observed results from estimates |
-| Quality assurance | Simulated session delivery | Isolated, authorized browser and performance tests | Validate technical behavior without inflating audience KPIs |
-| Feedback loop | Delivery verification | Search impressions, rankings, clicks, engagement and conversions | Prioritize evidence-backed iteration |
-| Governance | Internal mechanisms not verified | Proposed human approvals, access controls and audit records | Reduce unapproved changes |
+The diagram is a **target architecture**, not a deployment inventory.
 
-## 4. Organic Traffic Growth Engine — operating cycle
+| Measurement | Interpretation |
+|---|---|
+| GA4 | Provider-reported first-party analytics within the retrieved report scope; not proof that every recorded visit is human or qualified |
+| Search Console | Google Search performance within the selected property and period |
+| Ahrefs / Similarweb | External estimates, not equivalent to GA4 sessions |
+| Manual imports | User-supplied observations, not independently verified provider evidence |
+| Demo / synthetic QA | Illustrative or test data, kept separate from genuine audience outcomes |
 
-1. Discover relevant queries using authorized search and keyword data.
-2. Audit content, accessibility, crawlability, canonical URLs, internal links and sitemap coverage.
-3. Rank improvements by relevance, search demand, business value, effort and confidence.
-4. Prepare useful, accurate recommendations; review for duplication and factual accuracy.
-5. Apply approved changes through supported CMS or publishing workflows.
-6. Validate HTTP behavior, metadata and page rendering; retain a rollback reference.
-7. Observe search impressions, actual clicks, organic sessions and conversions.
-8. Compare against a baseline, document confounders and repeat.
+[Agentic growth design](docs/architecture/ztin-v2-agentic-growth.md) · [Audience acquisition architecture](docs/architecture/ztin-v2.1-audience-acquisition.md) · [Earlier product gap review](docs/architecture/ztin-v0.6-product-gap-review.md)
 
-## 5. Measurement and evidence
+## Step-by-step improvement plan
 
-| Measurement source | Meaning | Design rule |
+| Step | Deliverable | Current state |
 |---|---|---|
-| Google Analytics 4 | First-party measured sessions, events and conversions | Separate known synthetic tests from business reporting |
-| Google Search Console | Google Search clicks, impressions and position | Evaluate search discoverability and click performance |
-| Ahrefs organic traffic | Estimate based on keyword ranks, search volume and estimated CTR | Report separately from measured visits |
-| Similarweb | Model-based traffic estimates and other data inputs | Treat as an external estimate; never force equivalence |
-| QA telemetry | Authorized synthetic availability and performance results | Never count as genuine visitor growth |
+| 1 | Automated tests and a current-state README | CI workflow added; local baseline passed; hosted result shown in Actions |
+| 2 | Reliable synchronization and freshness | Pending: rich-report scheduling, missed-period backfill, correction policy and retries |
+| 3 | Docker and browser acceptance | Pending documented build, persistence and desktop/mobile journeys |
+| 4 | One verified Google integration | Pending sanitized live retrieval, token-refresh and reconciliation evidence |
+| 5 | Consistent billing and entitlements | Pending account/usage integration and plan-limit enforcement; remain in sandbox |
+| 6 | Acquisition expansion and hosted hardening | Future work according to approved product scope |
 
-### Proposed success criteria
+Do not present a planned step as completed, an approved plan as published, a provider post ID as visitors, or a fixture-scale test as a production benchmark.
 
-- Increase qualified organic clicks and relevant landing-page sessions relative to a defined baseline.
-- Improve discovery and publishing quality while protecting existing rankings.
-- Record changes, approvals, measurements and uncertainty transparently.
-- Keep synthetic test events distinct from genuine traffic.
-- Report conversion quality and performance, not just visit totals.
+## Project history
 
-ZTIN is a design proposal, not a verified production system. The comparison describes scope and intended benefits; superiority and real growth require implementation, controlled evaluation and independent evidence.
+The project evolved from an architecture proposal through local MVP releases. Earlier READMEs contain historical feature statements and test counts; they are not the current status:
 
-## References
+- [Earlier root README at the reviewed baseline](https://github.com/shah-hussain-bangash/Zenith-Traffic-Intelligence-Nexus/blob/f619d1458918a1625965f7193158176bdc80a024/README.md)
+- [Earlier MVP release notes](https://github.com/shah-hussain-bangash/Zenith-Traffic-Intelligence-Nexus/blob/f619d1458918a1625965f7193158176bdc80a024/ztin-mvp/README.md)
 
-- [Traffic Creator: website visits and simulated traffic](https://traffic-creator.com/buy-website-traffic)
-- [Traffic Creator: product and delivery overview](https://traffic-creator.com/helpdesk/getting-started/what-is-trafficcreator)
-- [Google Search Central: SEO Starter Guide](https://developers.google.com/search/docs/fundamentals/seo-starter-guide)
-- [Ahrefs: organic traffic calculation](https://help.ahrefs.com/en/articles/1863206-what-is-organic-traffic-in-ahrefs-and-how-do-we-calculate-it)
-- [Similarweb: data methodology](https://support.similarweb.com/hc/en-us/articles/360001631538-Similarweb-Data-Methodology)
-
-## Project activity
-
-- 2026-12-25 — Initial public architecture comparison prepared.
-- 2026-12-25 — ZTIN 2.0 agentic growth blueprint uploaded, including architecture diagrams, capability map, data model, measurement and acceptance gates. Implementation, integrations and performance benchmarking remain pending.
-
-- 2026-12-25 — ZTIN 2.1 audience acquisition and traffic-source architecture uploaded; end-to-end flow, backend APIs, channel measurement and validation gates documented.
-
-- 2026-12-25 — Embedded the full ZTIN 2.1 end-to-end traffic growth architecture directly in the README for immediate viewing.
-
-- 2026-12-25 — Uploaded the standalone SVG visual architecture and embedded it in the README.
-
-- 2026-12-25 — Published ZTIN 0.1 local MVP source, dashboard, tests, and clone instructions. Ten uploaded files verified; core tests passed; live HTTP/browser verification remains pending.
-
-- 2026-12-25 — ZTIN 0.2 UI refresh: distinct navy/gold/cyan branding, browser-local logo picker, site selection summary, provider-separated metrics and filtering, clarified workflow. Core tests passed; live visual/HTTP verification pending. Original logo attachment could not be materialized; select it in the application.
-
-- 2026-12-25 — Released ZTIN 0.3 customer journey: homepage, auth, recovery, account-scoped portal, campaigns, reporting and admin. Verified 12 source files and five passing core tests. Live integrations, domain verification and production security review remain pending.
-
-- 2026-12-25 — ZTIN 0.4 UI refresh: public homepage, authentication experience, responsive navigation, dedicated portal views, search/filter tools and shared local logo. Ten release files verified; core tests passed; live visual verification pending.
-
-- 2026-12-25 - ZTIN 0.5 visual identity: original self-hosted skyline and analytics workspace images, responsive marketing, account and portal styling, and binary asset validation.
-
-- 2026-12-25 - Published the v0.6 capability review and local enterprise operations release: portfolio import, audience report charts/CSV, campaign wizard, usage, support log, scoped API keys and UX improvements. Seven core tests passed; external service integrations and production acceptance remain pending.
-
-- 2026-12-25 - ZTIN v0.7: original light editorial brand refresh, read-only on-demand provider adapters for four sources, optional SMTP verification and authenticator MFA. Nine local core tests passed (including mocked provider calls); no live-provider or email acceptance proof; production gaps remain.
-
-- 2026-12-25 - ZTIN v0.8: durable report scheduler, Stripe test-mode checkout and webhook handling, site-scoped agency collaboration, reviewed growth workflows, local Docker and integration setup guide. Fifteen core tests passed; actual credentials, Docker daemon and browser verification pending.
+Local databases and real environment files are not portfolio evidence and must stay out of version control. No genuine growth or production-readiness claim is made.

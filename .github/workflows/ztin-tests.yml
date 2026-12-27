@@ -1,0 +1,59 @@
+name: ZTIN tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ztin-tests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: ${{ matrix.os }} / Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            python: "3.12"
+          - os: ubuntu-latest
+            python: "3.13"
+          - os: windows-latest
+            python: "3.12"
+    defaults:
+      run:
+        working-directory: ztin-mvp
+    env:
+      ZTIN_HTTP_TESTS: "1"
+      ZTIN_SYNC_WORKER: "0"
+      ZTIN_SOCIAL_WORKER: "0"
+      ZTIN_QA_WORKER: "0"
+      ZTIN_QA_PAGE_VISITS: "0"
+      ZTIN_QA_GA4_ENABLED: "0"
+      ZTIN_QA_BROWSER_SNAPSHOT: "0"
+      ZTIN_DB: ${{ runner.temp }}/ztin-ci.sqlite3
+      PYTHONUTF8: "1"
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: ztin-mvp/requirements.txt
+      - name: Install application dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Run unit and in-process HTTP tests
+        run: python -m unittest discover -s tests -v
