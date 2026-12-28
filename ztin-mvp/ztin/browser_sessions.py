@@ -10,7 +10,7 @@ from fastapi import Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, StrictBool, Field
 from starlette.concurrency import run_in_threadpool
 
-from . import qa_telemetry
+from . import qa_telemetry, qa_reconciliation
 
 COOLDOWN = 300
 DAY = 86400
@@ -199,12 +199,12 @@ def install(app, db, log, require_user):
                 SUM(CASE WHEN s.state='passed' THEN 1 ELSE 0 END) passed,
                 SUM(CASE WHEN s.state NOT IN ('passed','running') THEN 1 ELSE 0 END) failed,
                 SUM(CASE WHEN s.state='running' THEN 1 ELSE 0 END) running,
-                AVG(s.elapsed_ms) average_ms, r.state telemetry_state FROM browser_qa_schedules j
+                AVG(s.elapsed_ms) average_ms, r.state telemetry_state,r.report_ref,r.diagnostics,r.verification_state,r.verified_at,r.observed_count FROM browser_qa_schedules j
                 LEFT JOIN browser_qa_sessions s ON s.schedule_id=j.id
                 LEFT JOIN browser_qa_reports r ON r.schedule_id=j.id
                 WHERE j.account_id=? GROUP BY j.id ORDER BY j.id DESC LIMIT 20""",(user_id,)).fetchall()
             return {"enabled":scheduler_enabled(),"max_runs":MAX_SCHEDULE_RUNS,
-                    "daily_service_limit":MAX_DAILY_SCHEDULED,"min_interval_minutes":cooldown_seconds() // 60,"telemetry":qa_telemetry.telemetry_config(c,user_id),"schedules":[dict(row) for row in rows]}
+                    "daily_service_limit":MAX_DAILY_SCHEDULED,"min_interval_minutes":cooldown_seconds() // 60,"telemetry":qa_telemetry.telemetry_config(c,user_id),"verification_enabled":qa_reconciliation.configured(),"schedules":[dict(row) for row in rows]}
 
     @app.post("/api/browser-qa/schedules", status_code=201)
     async def browser_qa_schedule_create(item: ScheduleRequest, request: Request, user_id: int = Depends(require_user)):
@@ -261,6 +261,11 @@ def install(app, db, log, require_user):
             c.execute("UPDATE browser_qa_schedules SET state=?,next_run=? WHERE id=?",(state,max(stamp,row["next_run"]),schedule_id))
             log(c,user_id,"qa.browser_schedule_"+item.action,str(schedule_id))
         return {"state":state}
+
+    @app.post("/api/browser-qa/schedules/{schedule_id}/verify")
+    async def browser_qa_report_verify(schedule_id: int, request: Request, user_id: int = Depends(require_user)):
+        local_only(request)
+        return await run_in_threadpool(qa_reconciliation.verify,db,log,user_id,schedule_id)
 
     def tick():
         if not scheduler_enabled():

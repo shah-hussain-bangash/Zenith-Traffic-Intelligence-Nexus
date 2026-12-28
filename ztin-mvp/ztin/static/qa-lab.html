@@ -36,6 +36,6 @@
 <button id="run" disabled>Run one QA debug test</button> <button id="pageViewRun" disabled>Run one QA page-view test</button>
 <p id="result" role="status" aria-live="polite">No event requested.</p>
 <small>No automatic reloads, production tracking or audience delivery. The page-view test requires a separate opt-in and sends one debug page-view request from this local browser. A tag callback is not proof of Google receipt.</small></section>
-<section><h2>Verify in Google Analytics</h2><p>Open the dedicated property in Google Analytics and select Admin → Data display → DebugView. Look for <strong>ztin_qa_check</strong> or <strong>page_view</strong>, depending on the selected test. If the event is absent, check consent, network and browser blocking settings.</p></section>
+<section><h2>Verify in Google Analytics</h2><p>Open the dedicated property in Google Analytics and select Admin → Data display → DebugView. Look for <strong>ztin_qa_check</strong> or <strong>page_view</strong>, depending on the selected manual test. Scheduled summaries use the custom <strong>ztin_qa_schedule_result</strong> event in standard QA reports; use Verify GA4 receipt when read-only OAuth is configured. New reports require the event-scoped custom dimension qa_report_id. If the event is absent, check consent, network and browser blocking settings.</p></section>
 </main><script src="/static/qa-lab.js"></script></body></html>
 

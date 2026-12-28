@@ -30,6 +30,12 @@ def install_tables(c):
         schedule_id INTEGER PRIMARY KEY REFERENCES browser_qa_schedules(id),
         property_id TEXT NOT NULL, measurement_id TEXT NOT NULL,
         state TEXT NOT NULL DEFAULT 'pending', attempted INTEGER, finished INTEGER)""")
+    columns={row["name"] for row in c.execute("PRAGMA table_info(browser_qa_reports)")}
+    for name, definition in (("report_ref","TEXT"),("diagnostics","TEXT"),("verification_state","TEXT"),
+                              ("verified_at","INTEGER"),("observed_count","INTEGER")):
+        if name not in columns:
+            c.execute("ALTER TABLE browser_qa_reports ADD COLUMN "+name+" "+definition)
+    c.execute("CREATE UNIQUE INDEX IF NOT EXISTS browser_qa_reports_ref ON browser_qa_reports(report_ref)")
     c.execute("""CREATE TABLE IF NOT EXISTS browser_qa_telemetry_identity(
         id INTEGER PRIMARY KEY CHECK(id=1), client_id TEXT NOT NULL)""")
     c.execute("INSERT OR IGNORE INTO browser_qa_telemetry_identity VALUES(1,?)",
@@ -48,24 +54,38 @@ def _post(path, measurement_id, secret, body):
         connection.close()
 
 
+class DeliveryResult(str):
+    def __new__(cls, state, **diagnostics):
+        result=super().__new__(cls,state)
+        result.diagnostics=diagnostics
+        return result
+
+
 def transmit(measurement_id, secret, payload):
     """Validate then submit once. HTTP acceptance is not analytics receipt."""
     try:
         status, raw = _post("/debug/mp/collect", measurement_id, secret,
                             {**payload,"validation_behavior":"ENFORCE_RECOMMENDATIONS"})
         if not 200 <= status < 300 or len(raw)>32768:
-            return "validation_failed"
+            return DeliveryResult("validation_failed",validation_http=status)
         report=json.loads(raw)
-        if not isinstance(report,dict) or report.get("validationMessages") != []:
-            return "validation_failed"
+        messages=report.get("validationMessages") if isinstance(report,dict) else None
+        if messages != []:
+            codes=[]
+            if isinstance(messages,list):
+                for item in messages[:5]:
+                    code=item.get("validationCode","") if isinstance(item,dict) else ""
+                    if isinstance(code,str) and re.fullmatch(r"[A-Z_]{1,64}",code):
+                        codes.append(code)
+            return DeliveryResult("validation_failed",validation_http=status,validation_codes=codes)
     except Exception:
-        return "validation_failed"
+        return DeliveryResult("validation_failed",validation_transport="unknown")
     try:
         status, _ = _post("/mp/collect", measurement_id, secret, payload)
-        return "http_accepted" if 200 <= status < 300 else "http_rejected"
+        return DeliveryResult("http_accepted" if 200 <= status < 300 else "http_rejected",
+                              validation_http=200,collection_http=status)
     except Exception:
-        # Unknown outcome: never retry a potentially received event.
-        return "delivery_unknown"
+        return DeliveryResult("delivery_unknown",validation_http=200,collection_transport="unknown")
 
 
 def tick(db, log):
@@ -104,18 +124,19 @@ def tick(db, log):
             c.execute("UPDATE browser_qa_reports SET state='blocked',finished=? WHERE schedule_id=?",(stamp,row["schedule_id"]))
             return False
         attempts=int(summary["attempts"]);passed=int(summary["passed"])
+        report_ref=row["report_ref"] or secrets.token_hex(16)
         # No fabricated session IDs, engagement, traffic sources, page URLs or page_view events.
         payload={"client_id":c.execute("SELECT client_id FROM browser_qa_telemetry_identity WHERE id=1").fetchone()[0],
                  "events":[{"name":EVENT,"params":{"qa_scope":"synthetic_offline","qa_schedule_id":str(row["schedule_id"]),
                      "qa_viewport":row["viewport"],"qa_attempts":attempts,"qa_passed":passed,
                      "qa_failed":attempts-passed,"qa_average_ms":round(summary["average_ms"] or 0),
-                     "qa_result":"passed" if passed==attempts else "failed","debug_mode":1}}]}
+                     "qa_result":"passed" if passed==attempts else "failed","qa_report_id":report_ref}}]}
         secret=os.environ["ZTIN_QA_GA4_API_SECRET"]
-        c.execute("UPDATE browser_qa_reports SET state='sending',attempted=? WHERE schedule_id=?",(stamp,row["schedule_id"]))
+        c.execute("UPDATE browser_qa_reports SET state='sending',attempted=?,report_ref=? WHERE schedule_id=?",(stamp,report_ref,row["schedule_id"]))
         log(c,row["account_id"],"qa.telemetry_claimed",str(row["schedule_id"]))
     state=transmit(row["measurement_id"],secret,payload)
     with db() as c:
-        c.execute("UPDATE browser_qa_reports SET state=?,finished=? WHERE schedule_id=? AND state='sending'",
-                  (state,int(time.time()),row["schedule_id"]))
+        c.execute("UPDATE browser_qa_reports SET state=?,finished=?,diagnostics=? WHERE schedule_id=? AND state='sending'",
+                  (str(state),int(time.time()),json.dumps(getattr(state,"diagnostics",{})),row["schedule_id"]))
         log(c,row["account_id"],"qa.telemetry_finished",state)
     return True

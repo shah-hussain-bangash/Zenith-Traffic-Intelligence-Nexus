@@ -84,7 +84,7 @@
   });
   sessionHistory().then(()=>{if(sessionEnabled)sessionStatus.textContent="Ready for a local synthetic diagnostic.";}).catch(error=>{sessionStatus.textContent=error.message;});
   const scheduleConsent=el("scheduleConsent"),scheduleStart=el("scheduleStart"),scheduleStatus=el("scheduleStatus");
-  let scheduleEnabled=false,scheduleBusy=false,hasActive=false,refreshBusy=false,telemetry=null;
+  let scheduleEnabled=false,scheduleBusy=false,hasActive=false,refreshBusy=false,telemetry=null,verificationBusy=false;
   const telemetryConsent=el("telemetryConsent");
   function scheduleControls(){
     scheduleConsent.disabled=!scheduleEnabled||scheduleBusy||hasActive;
@@ -124,6 +124,40 @@
           const status=document.createElement("p");
           status.textContent="QA summary: "+item.telemetry_state.replaceAll("_"," ")+(item.telemetry_state==="http_accepted"?" (HTTP accepted; confirm event separately in GA4)":"");
           card.append(status);
+          if(item.diagnostics){
+            const details=document.createElement("p");
+            try{
+              const d=JSON.parse(item.diagnostics);
+              details.textContent=Object.entries(d).map(([k,v])=>k.replaceAll("_"," ")+": "+String(v)).join(" · ");
+            }catch{details.textContent="Diagnostic detail unavailable.";}
+            if(details.textContent)card.append(details);
+          }
+          if(item.report_ref){
+            const ref=document.createElement("small");ref.textContent="QA report reference: "+item.report_ref;card.append(ref);
+          }
+          if(item.verification_state){
+            const line=document.createElement("p");
+            line.textContent="GA4 receipt: "+item.verification_state.replaceAll("_"," ")+(item.observed_count==null?"":" · "+item.observed_count+" event(s)")+
+              (item.verification_state==="aggregate_observed"?" — legacy aggregate only; individual receipt unproven":"");
+            card.append(line);
+          }
+          if(["http_accepted","delivery_unknown"].includes(item.telemetry_state)&&!["observed","duplicate_observed"].includes(item.verification_state)){
+            const verify=document.createElement("button");verify.type="button";verify.textContent="Verify GA4 receipt";
+            verify.disabled=!value.verification_enabled||verificationBusy;
+            verify.addEventListener("click",async()=>{
+              if(verificationBusy)return;
+              verificationBusy=true;verify.disabled=true;
+              try{
+                const result=await request("/api/browser-qa/schedules/"+item.id+"/verify",{method:"POST"});
+                scheduleStatus.textContent="GA4 read-only verification: "+result.state.replaceAll("_"," ")+". No event resent.";
+              }catch(error){scheduleStatus.textContent=error.message;}
+              finally{verificationBusy=false;await refreshSafe();}
+            });
+            card.append(verify);
+            if(!value.verification_enabled){
+              const note=document.createElement("p");note.textContent="Configure dedicated read-only GA4 OAuth to enable receipt checks.";card.append(note);
+            }
+          }
         }
         const actions=item.state==="scheduled"?["pause","stop"]:item.state==="paused"?["resume","stop"]:[];
         actions.forEach(action=>{

@@ -1,4 +1,5 @@
 """Local, interactive Google OAuth setup for ZTIN; no tokens are displayed."""
+import argparse
 import base64
 import getpass
 import hashlib
@@ -22,11 +23,11 @@ SCOPES = (
 TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token"
 APP_ENV = Path(__file__).resolve().parents[1] / ".env.local"
 
-def make_authorization(client_id, state, verifier):
+def make_authorization(client_id, state, verifier, scopes=SCOPES):
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("ascii")).digest()).decode().rstrip("=")
     return "https://accounts.google.com/o/oauth2/v2/auth?" + urlencode({
         "client_id": client_id, "redirect_uri": REDIRECT, "response_type": "code",
-        "scope": " ".join(SCOPES), "access_type": "offline", "prompt": "consent select_account",
+        "scope": " ".join(scopes), "access_type": "offline", "prompt": "consent select_account",
         "state": state, "code_challenge": challenge, "code_challenge_method": "S256",
     })
 
@@ -64,7 +65,7 @@ def update_env(path, values):
         if os.path.exists(temporary):
             os.unlink(temporary)
 
-def receive_code(client_id, state, verifier, timeout=300):
+def receive_code(client_id, state, verifier, timeout=300, scopes=SCOPES):
     result = {}
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -101,9 +102,9 @@ def receive_code(client_id, state, verifier, timeout=300):
             self.end_headers()
     with HTTPServer(("127.0.0.1", 8765), Handler) as server:
         server.timeout = 0.5
-        if not webbrowser.open(make_authorization(client_id, state, verifier)):
+        if not webbrowser.open(make_authorization(client_id, state, verifier, scopes)):
             raise RuntimeError("Browser could not be opened. Set your default browser and retry.")
-        print("Choose the authorized Google test user and approve only the two read-only scopes.")
+        print("Choose the authorized Google test user and approve only the requested read-only scopes.")
         deadline = time.monotonic() + timeout
         while not result and time.monotonic() < deadline:
             server.handle_request()
@@ -114,7 +115,7 @@ def receive_code(client_id, state, verifier, timeout=300):
         raise RuntimeError("Authorization declined or timed out. No configuration was written.")
     return result["code"]
 
-def exchange_code(code, client_id, client_secret, verifier):
+def exchange_code(code, client_id, client_secret, verifier, scopes=SCOPES):
     data = urlencode({"code": code, "client_id": client_id, "client_secret": client_secret,
                       "redirect_uri": REDIRECT, "grant_type": "authorization_code",
                       "code_verifier": verifier}).encode("ascii")
@@ -122,7 +123,7 @@ def exchange_code(code, client_id, client_secret, verifier):
     with urlopen(req, timeout=30) as response:
         result = json.load(response)
     granted = set(result.get("scope", "").split())
-    if granted != set(SCOPES):
+    if granted != set(scopes):
         raise RuntimeError("Google did not grant exactly the requested read-only permissions.")
     refresh = result.get("refresh_token")
     if not isinstance(refresh, str) or not refresh:
@@ -130,25 +131,33 @@ def exchange_code(code, client_id, client_secret, verifier):
     return refresh
 
 def main():
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--qa",action="store_true",help="Configure dedicated QA property read-only report verification")
+    args=parser.parse_args()
     print("ZTIN local Google setup. Never share the terminal, credentials, or authorization URL.")
     print("Register this exact redirect URI on your Google web OAuth client:", REDIRECT)
-    site_id = input("Numeric ZTIN website ID (from /api/sites): ").strip()
+    site_id = "1" if args.qa else input("Numeric ZTIN website ID (from /api/sites): ").strip()
     client_id = input("Google OAuth client ID: ").strip()
     secret = getpass.getpass("New Google OAuth client secret (hidden): ").strip()
     # Validate format before any authorization request.
     credential_values(site_id, client_id, secret, "placeholder")
     if not client_id.endswith(".apps.googleusercontent.com"):
         raise ValueError("Expected a Google OAuth client ID.")
-    answer = input("Authorize read-only GA4 and Search Console data for this ZTIN site and enable the local sync worker? [y/N]: ")
+    answer = input("Authorize read-only GA4 QA verification only? [y/N]: " if args.qa else "Authorize read-only GA4 and Search Console data for this ZTIN site and enable the local sync worker? [y/N]: ")
     if answer.lower().strip() != "y":
         print("Cancelled. Nothing changed.")
         return
     state, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(64)
-    code = receive_code(client_id, state, verifier)
-    refresh = exchange_code(code, client_id, secret, verifier)
-    update_env(APP_ENV, credential_values(site_id, client_id, secret, refresh))
+    scopes=(SCOPES[0],) if args.qa else SCOPES
+    code = receive_code(client_id, state, verifier, scopes=scopes)
+    refresh = exchange_code(code, client_id, secret, verifier, scopes=scopes)
+    values=credential_values(site_id,client_id,secret,refresh)
+    if args.qa:
+        values={"ZTIN_QA_GA4_READ_ENABLED":"1",**{"ZTIN_QA_GA4_READ_"+key:values["ZTIN_SITE_1_GA4_"+key]
+                 for key in ("CLIENT_ID","CLIENT_SECRET","REFRESH_TOKEN")}}
+    update_env(APP_ENV, values)
     print("Google OAuth credentials saved in the private .env.local file. No secrets printed.")
-    print("Recreate Docker and enable each provider in Scheduled analytics. The first live report must still be verified.")
+    print("Recreate Docker and use Verify GA4 receipt in the QA lab." if args.qa else "Recreate Docker and enable each provider in Scheduled analytics. The first live report must still be verified.")
 
 if __name__ == "__main__":
     try:
