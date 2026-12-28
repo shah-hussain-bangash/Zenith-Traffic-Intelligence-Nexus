@@ -17,6 +17,7 @@ from .security import install as install_security, login_mfa, recovery_reset
 from .sync import install as install_sync
 from .qa import install as install_qa
 from .qa_analytics import install as install_qa_analytics
+from .browser_sessions import install as install_browser_sessions
 from .social import install as install_social
 from .agency import install as install_agency
 from .billing import install as install_billing
@@ -544,11 +545,13 @@ def create_app(db_path: Path | str | None = None):
     install_growth(app,db,site,log,require_user,now)
     install_qa(app,db,log,require_user,now)
     install_qa_analytics(app,db,log,require_user)
+    install_browser_sessions(app,db,log,require_user)
     install_social(app,db,log,require_user,now)
     return app
 
 
 app = create_app()
+
 
 
 

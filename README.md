@@ -23,7 +23,7 @@ ZTIN brings website records, source-labelled analytics, report synchronization, 
 | Organic social | A reviewed, scheduled Facebook Page post with explicit destination and bounded dispatch | Mocked publisher tests; actual publishing and resulting audience growth are unverified |
 | Billing | Stripe sandbox checkout, webhook processing, subscription status and customer portal adapter | Test mode only; plan entitlements and consistent account billing labels remain open |
 | Account controls | Password/session controls, optional SMTP verification, optional authenticator MFA and scoped API keys | Local implementation; hosted identity and secret-storage hardening remain open |
-| QA telemetry | Opt-in allowlisted HEAD/GET checks, dedicated QA analytics lab and optional inert offline outline rendering | Separate from genuine audience KPIs; outline rendering is not original-site visual QA |
+| QA telemetry | Opt-in allowlisted HEAD/GET checks, dedicated QA analytics lab, optional inert offline outline rendering and a local browser session fixture with saved results | Separate from genuine audience KPIs; fixture checks are not live-site sessions, and the new browser session fixture requires live acceptance |
 
 ## Start the local application
 
@@ -99,3 +99,4 @@ The project evolved from an architecture proposal through local MVP releases. Ea
 - [Earlier MVP release notes](https://github.com/shah-hussain-bangash/Zenith-Traffic-Intelligence-Nexus/blob/f619d1458918a1625965f7193158176bdc80a024/ztin-mvp/README.md)
 
 Local databases and real environment files are not portfolio evidence and must stay out of version control. No genuine growth or production-readiness claim is made.
+
