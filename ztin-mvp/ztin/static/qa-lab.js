@@ -138,8 +138,20 @@
           if(item.verification_state){
             const line=document.createElement("p");
             line.textContent="GA4 receipt: "+item.verification_state.replaceAll("_"," ")+(item.observed_count==null?"":" · "+item.observed_count+" event(s)")+
+              (item.verified_at==null?"":" · Last check started "+new Date(item.verified_at*1000).toLocaleString())+
               (item.verification_state==="aggregate_observed"?" — legacy aggregate only; individual receipt unproven":"");
             card.append(line);
+          }
+          if(item.report_ref&&["http_accepted","delivery_unknown"].includes(item.telemetry_state)){
+            const auto=document.createElement("p");
+            const confirmed=["observed","duplicate_observed"].includes(item.verification_state);
+            const status=confirmed?item.verification_state:(!value.auto_reconciliation_enabled?"disabled":(item.auto_state||"waiting"));
+            const due=item.auto_next_at??(item.telemetry_attempted+value.auto_initial_delay_seconds);
+            auto.textContent="Automatic receipt checks: "+status.replaceAll("_"," ")+" · "+(item.auto_attempts??0)+"/"+value.auto_max_attempts+
+              (status==="waiting"?" · Earliest next "+new Date(due*1000).toLocaleString():"")+
+              (status==="exhausted"?" — not confirmed within the automatic attempt budget; no event resent.":"")+
+              (status==="blocked"?" — review QA destination, OAuth and last receipt status.":"");
+            card.append(auto);
           }
           if(["http_accepted","delivery_unknown"].includes(item.telemetry_state)&&!["observed","duplicate_observed"].includes(item.verification_state)){
             const verify=document.createElement("button");verify.type="button";verify.textContent="Verify GA4 receipt";

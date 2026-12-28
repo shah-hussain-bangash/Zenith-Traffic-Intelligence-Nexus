@@ -199,12 +199,12 @@ def install(app, db, log, require_user):
                 SUM(CASE WHEN s.state='passed' THEN 1 ELSE 0 END) passed,
                 SUM(CASE WHEN s.state NOT IN ('passed','running') THEN 1 ELSE 0 END) failed,
                 SUM(CASE WHEN s.state='running' THEN 1 ELSE 0 END) running,
-                AVG(s.elapsed_ms) average_ms, r.state telemetry_state,r.report_ref,r.diagnostics,r.verification_state,r.verified_at,r.observed_count FROM browser_qa_schedules j
+                AVG(s.elapsed_ms) average_ms, r.state telemetry_state,r.report_ref,r.diagnostics,r.verification_state,r.verified_at,r.observed_count,r.auto_state,r.auto_attempts,r.auto_next_at,r.attempted telemetry_attempted FROM browser_qa_schedules j
                 LEFT JOIN browser_qa_sessions s ON s.schedule_id=j.id
                 LEFT JOIN browser_qa_reports r ON r.schedule_id=j.id
                 WHERE j.account_id=? GROUP BY j.id ORDER BY j.id DESC LIMIT 20""",(user_id,)).fetchall()
             return {"enabled":scheduler_enabled(),"max_runs":MAX_SCHEDULE_RUNS,
-                    "daily_service_limit":MAX_DAILY_SCHEDULED,"min_interval_minutes":cooldown_seconds() // 60,"telemetry":qa_telemetry.telemetry_config(c,user_id),"verification_enabled":qa_reconciliation.configured(),"schedules":[dict(row) for row in rows]}
+                    "daily_service_limit":MAX_DAILY_SCHEDULED,"min_interval_minutes":cooldown_seconds() // 60,"telemetry":qa_telemetry.telemetry_config(c,user_id),"verification_enabled":qa_reconciliation.configured(),"auto_reconciliation_enabled":qa_reconciliation.auto_enabled(),"auto_max_attempts":qa_reconciliation.MAX_AUTO_ATTEMPTS,"auto_initial_delay_seconds":qa_reconciliation.INITIAL_DELAY,"schedules":[dict(row) for row in rows]}
 
     @app.post("/api/browser-qa/schedules", status_code=201)
     async def browser_qa_schedule_create(item: ScheduleRequest, request: Request, user_id: int = Depends(require_user)):
@@ -294,17 +294,22 @@ def install(app, db, log, require_user):
     async def worker(stop):
         while not stop.is_set():
             try:
-                await run_in_threadpool(tick)
-                await run_in_threadpool(qa_telemetry.tick,db,log)
+                if scheduler_enabled():
+                    await run_in_threadpool(tick)
+                    await run_in_threadpool(qa_telemetry.tick,db,log)
             except Exception:
                 logging.getLogger(__name__).exception("Browser QA scheduler tick failed")
+            try:
+                await run_in_threadpool(qa_reconciliation.tick,db,log)
+            except Exception:
+                logging.getLogger(__name__).exception("QA receipt reconciliation tick failed")
             try:
                 await asyncio.wait_for(stop.wait(),timeout=15)
             except TimeoutError:
                 pass
 
     async def startup():
-        if scheduler_enabled():
+        if scheduler_enabled() or qa_reconciliation.auto_enabled():
             app.state.browser_qa_stop=asyncio.Event()
             app.state.browser_qa_task=asyncio.create_task(worker(app.state.browser_qa_stop))
 
@@ -318,3 +323,4 @@ def install(app, db, log, require_user):
     app.state.browser_qa_shutdown=shutdown
     app.state.browser_qa_tick=tick
     app.state.browser_qa_telemetry_tick=lambda: qa_telemetry.tick(db,log)
+    app.state.browser_qa_reconciliation_tick=lambda: qa_reconciliation.tick(db,log)

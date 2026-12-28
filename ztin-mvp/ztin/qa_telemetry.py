@@ -32,7 +32,9 @@ def install_tables(c):
         state TEXT NOT NULL DEFAULT 'pending', attempted INTEGER, finished INTEGER)""")
     columns={row["name"] for row in c.execute("PRAGMA table_info(browser_qa_reports)")}
     for name, definition in (("report_ref","TEXT"),("diagnostics","TEXT"),("verification_state","TEXT"),
-                              ("verified_at","INTEGER"),("observed_count","INTEGER")):
+                              ("verified_at","INTEGER"),("observed_count","INTEGER"),
+                              ("auto_state","TEXT"),("auto_attempts","INTEGER NOT NULL DEFAULT 0"),
+                              ("auto_next_at","INTEGER")):
         if name not in columns:
             c.execute("ALTER TABLE browser_qa_reports ADD COLUMN "+name+" "+definition)
     c.execute("CREATE UNIQUE INDEX IF NOT EXISTS browser_qa_reports_ref ON browser_qa_reports(report_ref)")
