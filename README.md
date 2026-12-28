@@ -23,7 +23,7 @@ ZTIN brings website records, source-labelled analytics, report synchronization, 
 | Organic social | A reviewed, scheduled Facebook Page post with explicit destination and bounded dispatch | Mocked publisher tests; actual publishing and resulting audience growth are unverified |
 | Billing | Stripe sandbox checkout, webhook processing, subscription status and customer portal adapter | Test mode only; plan entitlements and consistent account billing labels remain open |
 | Account controls | Password/session controls, optional SMTP verification, optional authenticator MFA and scoped API keys | Local implementation; hosted identity and secret-storage hardening remain open |
-| QA telemetry | Opt-in allowlisted HEAD/GET checks, dedicated QA analytics lab, optional inert offline outline rendering and a local browser session fixture with saved results and finite opt-in browser QA schedules | Separate from genuine audience KPIs; scheduler runs offline; optional explicit QA-only schedule summary reports custom test outcomes (bounded automatic read-only receipt reconciliation implemented; live GA4 receipt confirmation pending) |
+| QA telemetry | Opt-in allowlisted HEAD/GET checks, dedicated QA analytics lab, optional inert offline outline rendering and a local browser session fixture with saved results and finite opt-in browser QA schedules | Separate from genuine audience KPIs; scheduler runs offline; optional explicit QA-only schedule summary reports custom test outcomes (bounded automatic read-only receipt reconciliation and local QA observability dashboard implemented; live GA4 receipt confirmation pending) |
 
 ## Start the local application
 
@@ -100,3 +100,7 @@ The project evolved from an architecture proposal through local MVP releases. Ea
 
 Local databases and real environment files are not portfolio evidence and must stay out of version control. No genuine growth or production-readiness claim is made.
 
+
+### QA observability dashboard (Phase 3.4)
+
+Open `/qa-observability` from the authenticated local QA lab. Review UTC trends, tests, delivery/receipt status, recorded connection health, local alerts and bounded JSON evidence export. Refresh reads SQLite only; QA results remain separate from audience KPIs. See [local setup](ztin-mvp/SETUP-LOCAL.md).

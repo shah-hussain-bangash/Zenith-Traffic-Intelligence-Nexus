@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ZTIN | QA Observability</title><link rel="stylesheet" href="/static/qa-observability.css"></head>
+<body><header><div class="container nav"><a class="brand" href="/portal#campaigns">ZENITH <span>NEXUS</span></a><nav aria-label="Workspace navigation"><a href="/qa-lab">Browser QA lab</a><a aria-current="page" href="/qa-observability">Observability</a></nav></div></header>
+<main class="container">
+<div class="hero"><div><h1>QA Observability</h1><p>Local browser test performance and dedicated GA4 receipt evidence. Not website audience analytics.</p></div>
+<div class="actions"><label for="days">Period (UTC)</label><select id="days"><option value="1">Today</option><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option></select><button id="refresh" type="button">Refresh</button><a id="export" class="secondary" href="/api/browser-qa/observability/export?days=7">Export evidence JSON</a></div></div>
+<p id="status" role="status" aria-live="polite">Loading local evidence…</p>
+<div id="data" hidden>
+<section aria-label="Browser QA metrics" class="metrics">
+<article><h2>Test attempts</h2><strong id="attempts">—</strong><small>Local fixture executions</small></article>
+<article><h2>Pass rate</h2><strong id="rate">—</strong><small id="outcomes">Completed attempts only</small></article>
+<article><h2>Average duration</h2><strong id="duration">—</strong><small>Measured completed attempts</small></article>
+<article><h2>Exact GA4 receipts</h2><strong id="receipts">—</strong><small id="receiptSub">Receipt-confirmed reports</small></article>
+</section>
+<div class="two">
+<section class="panel"><h2>Browser QA trend</h2><p class="hint">UTC calendar days · pass, fail and running counts</p><div class="legend"><span class="pass">Passed</span><span class="fail">Failed</span><span class="running">Running</span></div><div id="trend" class="trend"></div></section>
+<section class="panel"><h2>GA4 integration health</h2><p class="hint">Last saved lookup, not an active connection probe.</p><div id="health" class="health"></div><dl id="connection"></dl><p class="hint">A successful read can return zero matching events. No analytics requests are made by refreshing this dashboard.</p></section>
+</div>
+<div class="two"><section class="panel"><h2>Receipt reconciliation</h2><div id="receiptStates" class="counts"></div><h3>Automatic checks</h3><div id="autoStates" class="counts"></div></section>
+<section class="panel"><h2>QA alerts</h2><div id="alerts"></div><h3>Summary delivery</h3><div id="delivery" class="counts"></div><h3>Schedule states</h3><div id="schedules" class="counts"></div></section></div>
+<section class="panel"><h2>Viewport performance</h2><div class="table-wrap"><table><thead><tr><th>Viewport</th><th>Attempts</th><th>Passed</th><th>Failed</th><th>Avg duration</th></tr></thead><tbody id="viewports"></tbody></table></div></section>
+<section class="panel"><h2>Report receipts</h2><p id="reportsNote" class="hint"></p><div class="table-wrap"><table><thead><tr><th>Schedule</th><th>Delivery</th><th>Reference</th><th>Receipt</th><th>Automatic checks</th><th>Last check (UTC)</th><th>Next eligible (UTC)</th></tr></thead><tbody id="reports"></tbody></table></div></section>
+<section class="panel"><h2>Receipt check history</h2><p id="checksNote" class="hint"></p><div class="table-wrap"><table><thead><tr><th>Schedule</th><th>Check started (UTC)</th><th>Mode</th><th>Outcome</th><th>Matching count</th></tr></thead><tbody id="checks"></tbody></table></div></section>
+<section class="panel"><h2>Browser test history</h2><p id="sessionsNote" class="hint"></p><div class="table-wrap"><table><thead><tr><th>Test</th><th>Started (UTC)</th><th>Viewport</th><th>Schedule</th><th>Result</th><th>Duration</th></tr></thead><tbody id="sessions"></tbody></table></div></section>
+</div></main><script src="/static/qa-observability.js"></script></body></html>

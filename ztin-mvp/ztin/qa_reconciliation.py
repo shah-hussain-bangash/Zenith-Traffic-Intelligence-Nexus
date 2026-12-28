@@ -67,6 +67,8 @@ def _finish(db, log, row, user_id, stamp, automatic):
         c.execute("""UPDATE browser_qa_reports SET verification_state=?,observed_count=?,
             auto_state=?,auto_next_at=? WHERE schedule_id=?""",
             (state,count,auto_state,next_at,row["schedule_id"]))
+        c.execute("""INSERT INTO browser_qa_receipt_checks(schedule_id,started,finished,mode,state,observed_count)
+            VALUES(?,?,?,?,?,?)""",(row["schedule_id"],stamp,int(time.time()),"automatic" if automatic else "manual",state,count))
         log(c,user_id,"qa.telemetry_auto_verified" if automatic else "qa.telemetry_verified",
             f"Schedule {row['schedule_id']}: {state}")
     return {"state":state,"count":count}

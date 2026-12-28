@@ -37,6 +37,11 @@ def install_tables(c):
                               ("auto_next_at","INTEGER")):
         if name not in columns:
             c.execute("ALTER TABLE browser_qa_reports ADD COLUMN "+name+" "+definition)
+    c.execute("""CREATE TABLE IF NOT EXISTS browser_qa_receipt_checks(
+        id INTEGER PRIMARY KEY, schedule_id INTEGER NOT NULL REFERENCES browser_qa_reports(schedule_id),
+        started INTEGER NOT NULL, finished INTEGER NOT NULL, mode TEXT NOT NULL,
+        state TEXT NOT NULL, observed_count INTEGER)""")
+    c.execute("CREATE INDEX IF NOT EXISTS browser_qa_receipt_checks_schedule ON browser_qa_receipt_checks(schedule_id,started)")
     c.execute("CREATE UNIQUE INDEX IF NOT EXISTS browser_qa_reports_ref ON browser_qa_reports(report_ref)")
     c.execute("""CREATE TABLE IF NOT EXISTS browser_qa_telemetry_identity(
         id INTEGER PRIMARY KEY CHECK(id=1), client_id TEXT NOT NULL)""")
