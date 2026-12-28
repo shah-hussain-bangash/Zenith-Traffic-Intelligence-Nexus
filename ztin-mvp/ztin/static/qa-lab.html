@@ -12,7 +12,7 @@
 <button id="sessionRun" disabled>Run browser session</button>
 <p id="sessionStatus" role="status">Checking configuration...</p>
 <h3>Recent sessions</h3><div id="sessionHistory" aria-live="polite"></div>
-<small>One session per five minutes across the local service. Results are QA evidence, not visitors.</small></section>
+<small id="sessionCooldown">One session per five minutes across the local service. Results are QA evidence, not visitors.</small></section>
 <section><h2>Automated browser QA schedules</h2>
 <p>Schedule repeated offline fixture tests for up to 24 hours. No external browsing or analytics events.</p>
 <form id="scheduleForm">
@@ -26,7 +26,7 @@
 </form>
 <p id="scheduleStatus" role="status">Checking scheduler configuration...</p>
 <div id="scheduleHistory"></div>
-<small>One active schedule per account. Shared five-minute browser cooldown and 24 scheduled attempts per rolling day across the service. Missed slots are not replayed. Pause or stop prevents future runs; an in-flight run may finish.</small>
+<small>One active schedule per account. Shared <span id="scheduleCooldown">five-minute</span> browser cooldown and 24 scheduled attempts per rolling day across the service. Missed slots are not replayed. Pause or stop prevents future runs; an in-flight run may finish.</small>
 </section>
 <section><h2>Test destination</h2><dl><dt>Property ID</dt><dd id="property">Not configured</dd><dt>Measurement ID</dt><dd id="measurement">Not configured</dd><dt>Event</dt><dd>ztin_qa_check</dd><dt>Mode</dt><dd>Debug / local QA</dd></dl>
 <p id="config" role="status">Checking configuration...</p>

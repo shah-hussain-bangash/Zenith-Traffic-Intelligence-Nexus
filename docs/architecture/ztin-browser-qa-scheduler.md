@@ -29,7 +29,7 @@ The scheduled worker never calls the analytics endpoint. The fixture contains tr
 
 ## Runtime guarantees and limits
 
-Both browser session and scheduler flags must be enabled; defaults are off. First attempt is eligible immediately. Each schedule has 1–12 attempts and a maximum lifetime of 24 hours, with at most one active (including paused) schedule per account. The service permits at most 24 scheduled attempts per rolling 24 hours; manual and scheduled work share a five-minute global cooldown. These are local QA resource limits, not audience delivery targets.
+Both browser session and scheduler flags must be enabled; defaults are off. First attempt is eligible immediately. Each schedule has 1–12 attempts and a maximum lifetime of 24 hours, with at most one active (including paused) schedule per account. The service permits at most 24 scheduled attempts per rolling 24 hours; manual and scheduled work share a five-minute global cooldown by default. The explicit local `ZTIN_QA_BROWSER_FAST_TEST=1` profile (with both browser flags enabled) permits a two-minute interval and shared cooldown for offline acceptance; disabling it restores five-minute pacing even for existing schedules. These are local QA resource limits, not audience delivery targets.
 
 SQLite BEGIN IMMEDIATE serializes reservations. Each attempt is recorded before execution. Stale running records are marked interrupted after five minutes, and failed/interrupted attempts count toward the finite budget. The scheduler does not catch up missed slots; the next slot is measured from actual execution start. Pause/stop blocks future reservations; a claimed attempt can finish. Account disabling blocks future runs. Normal shutdown waits for the worker to finish its current tick.
 

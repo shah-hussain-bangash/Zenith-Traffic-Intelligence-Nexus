@@ -39,7 +39,7 @@ class BrowserSessionRequest(BaseModel):
 
 
 class ScheduleRequest(BrowserSessionRequest):
-    interval_minutes: int = Field(strict=True, ge=5, le=1440)
+    interval_minutes: int = Field(strict=True, ge=2, le=1440)
     max_runs: int = Field(strict=True, ge=1, le=MAX_SCHEDULE_RUNS)
 
 
@@ -50,6 +50,11 @@ class ScheduleAction(BaseModel):
 
 def scheduler_enabled():
     return enabled() and os.getenv("ZTIN_QA_BROWSER_SCHEDULER") == "1"
+
+
+def cooldown_seconds():
+    # Acceleration is an explicit local offline-only scheduler configuration.
+    return 120 if scheduler_enabled() and os.getenv("ZTIN_QA_BROWSER_FAST_TEST") == "1" else COOLDOWN
 
 
 def local_only(request):
@@ -135,7 +140,7 @@ def install(app, db, log, require_user):
     def claim(c, user_id, viewport, stamp, schedule_id=None):
         # Same transaction and global cooldown for manual and scheduled sessions.
         recover(c, stamp)
-        if c.execute("SELECT 1 FROM browser_qa_sessions WHERE state='running' OR started>? LIMIT 1", (stamp-COOLDOWN,)).fetchone():
+        if c.execute("SELECT 1 FROM browser_qa_sessions WHERE state='running' OR started>? LIMIT 1", (stamp-cooldown_seconds(),)).fetchone():
             return None
         session_id = c.execute("INSERT INTO browser_qa_sessions(account_id,viewport,started,state,schedule_id) VALUES(?,?,?,'running',?)", (user_id,viewport,stamp,schedule_id)).lastrowid
         log(c,user_id,"qa.browser_session_started",viewport)
@@ -160,7 +165,7 @@ def install(app, db, log, require_user):
         local_only(request)
         with db() as c:
             rows = c.execute("SELECT id,viewport,started,finished,state,elapsed_ms,checks,schedule_id FROM browser_qa_sessions WHERE account_id=? ORDER BY id DESC LIMIT 20", (user_id,)).fetchall()
-            return {"enabled": enabled(), "sessions": [view(row) for row in rows], "cooldown_seconds": COOLDOWN}
+            return {"enabled": enabled(), "sessions": [view(row) for row in rows], "cooldown_seconds": cooldown_seconds()}
 
     @app.post("/api/browser-qa/sessions", status_code=201)
     async def browser_session_run(item: BrowserSessionRequest, request: Request, user_id: int = Depends(require_user)):
@@ -173,7 +178,7 @@ def install(app, db, log, require_user):
             c.execute("BEGIN IMMEDIATE")
             session_id = claim(c,user_id,item.viewport,int(time.time()))
             if session_id is None:
-                raise HTTPException(429, "Only one local browser diagnostic per five minutes")
+                raise HTTPException(429, f"Only one local browser diagnostic per {cooldown_seconds() // 60} minutes")
         return await run_in_threadpool(execute,session_id,user_id,item.viewport)
 
     @app.get("/api/browser-qa/schedules")
@@ -192,7 +197,7 @@ def install(app, db, log, require_user):
                 LEFT JOIN browser_qa_sessions s ON s.schedule_id=j.id
                 WHERE j.account_id=? GROUP BY j.id ORDER BY j.id DESC LIMIT 20""",(user_id,)).fetchall()
             return {"enabled":scheduler_enabled(),"max_runs":MAX_SCHEDULE_RUNS,
-                    "daily_service_limit":MAX_DAILY_SCHEDULED,"schedules":[dict(row) for row in rows]}
+                    "daily_service_limit":MAX_DAILY_SCHEDULED,"min_interval_minutes":cooldown_seconds() // 60,"schedules":[dict(row) for row in rows]}
 
     @app.post("/api/browser-qa/schedules", status_code=201)
     async def browser_qa_schedule_create(item: ScheduleRequest, request: Request, user_id: int = Depends(require_user)):
@@ -201,6 +206,8 @@ def install(app, db, log, require_user):
             raise HTTPException(403,"Explicit local QA schedule authorization required")
         if not scheduler_enabled():
             raise HTTPException(503,"Enable ZTIN_QA_BROWSER_SESSIONS and ZTIN_QA_BROWSER_SCHEDULER")
+        if item.interval_minutes < cooldown_seconds() // 60:
+            raise HTTPException(422, f"Minimum interval is {cooldown_seconds() // 60} minutes in current local configuration")
         stamp = int(time.time())
         # First run is due immediately; all attempts must fit the finite 24h window.
         if (item.max_runs-1)*item.interval_minutes*60 >= DAY:
@@ -257,7 +264,7 @@ def install(app, db, log, require_user):
             if session_id is None:
                 return False
             # No burst/catch-up after downtime; next slot is relative to this actual start.
-            c.execute("UPDATE browser_qa_schedules SET next_run=? WHERE id=?",(stamp+row["interval_minutes"]*60,row["id"]))
+            c.execute("UPDATE browser_qa_schedules SET next_run=? WHERE id=?",(stamp+max(cooldown_seconds(),row["interval_minutes"]*60),row["id"]))
         execute(session_id,row["account_id"],row["viewport"])
         return True
 

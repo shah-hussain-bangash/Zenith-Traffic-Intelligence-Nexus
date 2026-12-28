@@ -23,7 +23,7 @@ class BrowserSchedulerTests(unittest.TestCase):
         for n in (1, 2):
             self.call("signup", Registration(name="QA", email=f"qa{n}@example.org", password="test-password-123"))
         self.request = Request({"type":"http","scheme":"http","server":("127.0.0.1",8001),"headers":[],"path":"/qa-lab"})
-        self.env = patch.dict(os.environ, {"ZTIN_QA_BROWSER_SESSIONS":"1","ZTIN_QA_BROWSER_SCHEDULER":"1"})
+        self.env = patch.dict(os.environ, {"ZTIN_QA_BROWSER_SESSIONS":"1","ZTIN_QA_BROWSER_SCHEDULER":"1","ZTIN_QA_BROWSER_FAST_TEST":"0"})
         self.env.start()
         self.addCleanup(self.env.stop)
         self.clock = patch("ztin.browser_sessions.time.time", return_value=2000000000)
@@ -54,7 +54,7 @@ class BrowserSchedulerTests(unittest.TestCase):
         return self.app.state.browser_qa_tick()
 
     def test_schedule_is_bounded_opt_in_and_owned(self):
-        for kwargs in ({"url":"https://example.org"},{"interval_minutes":4},{"max_runs":13},{"max_runs":True}):
+        for kwargs in ({"url":"https://example.org"},{"interval_minutes":1},{"max_runs":13},{"max_runs":True}):
             with self.assertRaises(ValidationError):self.create(**kwargs)
         with self.assertRaises(HTTPException):self.create(authorized=False)
         with self.assertRaises(HTTPException):self.create(interval_minutes=1440,max_runs=2)
@@ -135,6 +135,28 @@ class BrowserSchedulerTests(unittest.TestCase):
         self.assertFalse(self.tick())
         self.assertEqual(self.status()["schedules"][0]["id"],job)
         self.assertEqual(self.run.call_count,2)
+
+    def test_fast_mode_is_opt_in_and_still_bounded(self):
+        with self.assertRaises(HTTPException) as err:
+            self.create(interval_minutes=2)
+        self.assertEqual(err.exception.status_code,422)
+        with patch.dict(os.environ,{"ZTIN_QA_BROWSER_FAST_TEST":"1"}):
+            job=self.create(interval_minutes=2,max_runs=3)
+            self.assertEqual(self.status()["min_interval_minutes"],2)
+            self.assertTrue(self.tick())
+            self.advance(119)
+            self.assertFalse(self.tick())
+            self.advance(1)
+            self.assertTrue(self.tick())
+            self.assertFalse(self.tick())
+        # Reverting the profile restores the normal shared cooldown even for
+        # already-persisted two-minute schedules.
+        self.advance(120)
+        self.assertFalse(self.tick())
+        self.advance(180)
+        self.assertTrue(self.tick())
+        self.assertEqual(self.status()["schedules"][0]["state"],"completed")
+        self.assertEqual(self.run.call_count,3)
 
     def test_background_lifecycle(self):
         self.create(max_runs=1)

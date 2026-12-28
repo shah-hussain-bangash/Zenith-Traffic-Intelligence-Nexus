@@ -60,6 +60,7 @@
   sessionConsent.addEventListener("change",sessionControls);
   async function sessionHistory(){
     const value=await request("/api/browser-qa/sessions");
+    el("sessionCooldown").textContent="One session per "+(value.cooldown_seconds/60)+" minutes across the local service. Results are QA evidence, not visitors.";
     sessionEnabled=value.enabled;sessionConsent.disabled=!sessionEnabled||busy;sessionControls();
     if(!sessionEnabled)sessionStatus.textContent="Enable ZTIN_QA_BROWSER_SESSIONS=1 to run local browser QA.";
     const rows=value.sessions.map(item=>{
@@ -95,6 +96,8 @@
     try{
       const value=await request("/api/browser-qa/schedules");
       scheduleEnabled=value.enabled;
+      el("scheduleInterval").min=value.min_interval_minutes;
+      el("scheduleCooldown").textContent=value.min_interval_minutes+"-minute";
       hasActive=value.schedules.some(item=>["scheduled","paused"].includes(item.state));
       scheduleControls();
       const rows=value.schedules.map(item=>{
@@ -107,7 +110,7 @@
           (finished?" · "+Math.round(item.passed/finished*100)+"% pass rate":"")+
           (item.average_ms==null?"":" · "+Math.round(item.average_ms)+" ms average");
         const timing=document.createElement("p");
-        timing.textContent="Every "+item.interval_minutes+" min · Expires "+new Date(item.expires*1000).toLocaleString()+
+        timing.textContent="Every "+Math.max(item.interval_minutes,value.min_interval_minutes)+" min · Expires "+new Date(item.expires*1000).toLocaleString()+
           (item.state==="scheduled"?" · Earliest next "+new Date(item.next_run*1000).toLocaleString():"");
         card.append(heading,summary,timing);
         const actions=item.state==="scheduled"?["pause","stop"]:item.state==="paused"?["resume","stop"]:[];
