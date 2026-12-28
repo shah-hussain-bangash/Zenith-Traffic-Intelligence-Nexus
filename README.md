@@ -108,3 +108,7 @@ Open `/qa-observability` from the authenticated local QA lab. Review UTC trends,
 ### Multi-website synthetic monitoring (Phase 3.5)
 
 The authenticated local `/qa-monitor` dashboard supports authorized, finite HTTPS root diagnostics across registered sites with verified TLS, certificate expiry, bounded offline desktop/mobile text outlines, per-site evidence and portfolio history. Exact host allowlisting and explicit batch authorization are required. Default off; no audience delivery. See [local setup](ztin-mvp/SETUP-LOCAL.md).
+
+### Enterprise website portfolio management (Phase 3.6)
+
+Open the authenticated local [website portfolio](http://127.0.0.1:8001/website-portfolio) from the portal or monitoring navigation. Preview and confirm CSV imports of up to 500 sites, preserve existing records, classify by project/category/client, filter a paginated issue-prioritized directory, and export account-scoped inventory or per-site JSON reports. Monitoring samples, saved provider report evidence and credential configuration remain distinct. Registration never starts probes, grants Google permissions or sends analytics. See [local setup](ztin-mvp/SETUP-LOCAL.md).
