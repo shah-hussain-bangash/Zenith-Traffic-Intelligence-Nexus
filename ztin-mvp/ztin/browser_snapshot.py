@@ -78,7 +78,7 @@ def inert_document(sample):
     return document,outline.headings,outline.links,len(outline.blocks)
 
 
-def render_outline(sample):
+def render_outline(sample, viewport=None):
     """Return separate rendering evidence; the browser is offline and starts with a clean context."""
     started=time.monotonic()
     try:
@@ -95,7 +95,7 @@ def render_outline(sample):
         with sync_playwright() as pw:
             browser=pw.chromium.launch(headless=True,chromium_sandbox=True,timeout=12000)
             try:
-                context=browser.new_context(offline=True,java_script_enabled=False,service_workers="block",viewport={"width":1280,"height":800})
+                context=browser.new_context(offline=True,java_script_enabled=False,service_workers="block",viewport=viewport or {"width":1280,"height":800})
                 context.route("**/*",lambda route:route.abort())
                 page=context.new_page()
                 page.set_content(document,wait_until="load",timeout=8000)

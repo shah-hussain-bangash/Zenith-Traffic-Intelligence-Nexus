@@ -200,6 +200,8 @@ def install(app, db, log, require_user, now):
                 raise HTTPException(409,"This plan already has a QA job")
             if c.execute("SELECT 1 FROM qa_jobs WHERE host=? AND state IN ('scheduled','running','paused')",(host,)).fetchone():
                 raise HTTPException(409,"Another unfinished QA job exists for this host")
+            if c.execute("SELECT 1 FROM website_monitor_jobs WHERE host=? AND state IN ('scheduled','paused')",(host,)).fetchone():
+                raise HTTPException(409,"A portfolio monitoring plan already exists for this host")
             c.execute("INSERT INTO qa_jobs(campaign_id,host,url,state,target,next_run,authorized_at,authorized_by,method) VALUES(?,?,?,?,?,?,?,?,?)",(campaign_id,host,row["url"],"scheduled",target,first,now(),user_id,method))
             log(c,user_id,"qa.scheduled",row["name"])
         return {"state":"scheduled","next_run":first,"interval_seconds":INTERVAL}
@@ -237,7 +239,7 @@ def install(app, db, log, require_user, now):
             c.execute("""UPDATE qa_jobs SET state='stopped' WHERE state IN ('scheduled','running','paused') AND campaign_id IN (SELECT p.id FROM campaigns p JOIN sites s ON s.id=p.site_id JOIN accounts a ON a.id=s.account_id WHERE a.disabled=1 OR s.demo=1 OR p.status IN ('completed','cancelled'))""")
             c.execute("UPDATE qa_jobs SET state='expired' WHERE state IN ('scheduled','running','paused') AND campaign_id IN (SELECT id FROM campaigns WHERE end<?)",(today,))
             c.execute("""UPDATE qa_jobs SET state='completed' WHERE state IN ('scheduled','running','paused') AND target<=(SELECT COUNT(*) FROM qa_checks k WHERE k.campaign_id=qa_jobs.campaign_id AND k.result!='running')""")
-            row=c.execute("""SELECT j.*,p.name,s.account_id,s.url current_url FROM qa_jobs j JOIN campaigns p ON p.id=j.campaign_id JOIN sites s ON s.id=p.site_id JOIN accounts a ON a.id=s.account_id WHERE j.state IN ('scheduled','running') AND p.start<=? AND p.end>=? AND a.disabled=0 AND s.demo=0 AND j.next_run<=? AND NOT EXISTS(SELECT 1 FROM qa_checks k WHERE k.host=j.host AND (k.result='running' OR k.started>?)) ORDER BY j.next_run,j.campaign_id LIMIT 1""",(today,today,stamp,stamp-INTERVAL)).fetchone()
+            row=c.execute("""SELECT j.*,p.name,s.account_id,s.url current_url FROM qa_jobs j JOIN campaigns p ON p.id=j.campaign_id JOIN sites s ON s.id=p.site_id JOIN accounts a ON a.id=s.account_id WHERE j.state IN ('scheduled','running') AND p.start<=? AND p.end>=? AND a.disabled=0 AND s.demo=0 AND j.next_run<=? AND NOT EXISTS(SELECT 1 FROM qa_checks k WHERE k.host=j.host AND (k.result='running' OR k.started>?)) AND NOT EXISTS(SELECT 1 FROM website_monitor_checks k WHERE k.host=j.host AND (k.result='running' OR k.started>?)) ORDER BY j.next_run,j.campaign_id LIMIT 1""",(today,today,stamp,stamp-INTERVAL,stamp-1800)).fetchone()
             if not row:return False
             if (row["method"] in ("GET","OUTLINE") and not page_visits_enabled()) or (row["method"]=="OUTLINE" and not snapshot_enabled()) or allowed_host(row["current_url"])!=row["host"] or row["current_url"]!=row["url"]:
                 c.execute("UPDATE qa_jobs SET state='stopped' WHERE campaign_id=?",(row["campaign_id"],))

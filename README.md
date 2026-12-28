@@ -104,3 +104,7 @@ Local databases and real environment files are not portfolio evidence and must s
 ### QA observability dashboard (Phase 3.4)
 
 Open `/qa-observability` from the authenticated local QA lab. Review UTC trends, tests, delivery/receipt status, recorded connection health, local alerts and bounded JSON evidence export. Refresh reads SQLite only; QA results remain separate from audience KPIs. See [local setup](ztin-mvp/SETUP-LOCAL.md).
+
+### Multi-website synthetic monitoring (Phase 3.5)
+
+The authenticated local `/qa-monitor` dashboard supports authorized, finite HTTPS root diagnostics across registered sites with verified TLS, certificate expiry, bounded offline desktop/mobile text outlines, per-site evidence and portfolio history. Exact host allowlisting and explicit batch authorization are required. Default off; no audience delivery. See [local setup](ztin-mvp/SETUP-LOCAL.md).
