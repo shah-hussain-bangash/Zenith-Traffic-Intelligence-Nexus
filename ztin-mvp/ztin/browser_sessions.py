@@ -1,14 +1,19 @@
 """Bounded, local browser-session QA on a trusted fixture. No external destinations."""
+import asyncio
+import logging
 import json
 import os
 import time
 from typing import Literal
 
 from fastapi import Depends, HTTPException, Request
-from pydantic import BaseModel, ConfigDict, StrictBool
+from pydantic import BaseModel, ConfigDict, StrictBool, Field
 from starlette.concurrency import run_in_threadpool
 
 COOLDOWN = 300
+DAY = 86400
+MAX_SCHEDULE_RUNS = 12
+MAX_DAILY_SCHEDULED = 24
 VIEWPORTS = {"desktop": {"width": 1280, "height": 800}, "mobile": {"width": 390, "height": 844}}
 # This is a fixed local test document; no remote HTML, input, links or assets are used.
 FIXTURE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -31,6 +36,20 @@ class BrowserSessionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     authorized: StrictBool
     viewport: Literal["desktop", "mobile"]
+
+
+class ScheduleRequest(BrowserSessionRequest):
+    interval_minutes: int = Field(strict=True, ge=5, le=1440)
+    max_runs: int = Field(strict=True, ge=1, le=MAX_SCHEDULE_RUNS)
+
+
+class ScheduleAction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: Literal["pause", "resume", "stop"]
+
+
+def scheduler_enabled():
+    return enabled() and os.getenv("ZTIN_QA_BROWSER_SCHEDULER") == "1"
 
 
 def local_only(request):
@@ -87,16 +106,60 @@ def install(app, db, log, require_user):
             id INTEGER PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id),
             viewport TEXT NOT NULL, started INTEGER NOT NULL, finished INTEGER,
             state TEXT NOT NULL, elapsed_ms INTEGER, checks TEXT NOT NULL DEFAULT '{}')""")
+        c.execute("""CREATE TABLE IF NOT EXISTS browser_qa_schedules(
+            id INTEGER PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id),
+            viewport TEXT NOT NULL, interval_minutes INTEGER NOT NULL,
+            max_runs INTEGER NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL,
+            next_run INTEGER NOT NULL, state TEXT NOT NULL)""")
+        # Preserve existing manual test history during upgrades.
+        if "schedule_id" not in {row["name"] for row in c.execute("PRAGMA table_info(browser_qa_sessions)")}:
+            c.execute("ALTER TABLE browser_qa_sessions ADD COLUMN schedule_id INTEGER REFERENCES browser_qa_schedules(id)")
         c.execute("CREATE INDEX IF NOT EXISTS browser_qa_sessions_owner ON browser_qa_sessions(account_id,id)")
+        c.execute("CREATE INDEX IF NOT EXISTS browser_qa_sessions_schedule ON browser_qa_sessions(schedule_id,id)")
 
     def view(row):
         return {**dict(row), "checks": json.loads(row["checks"])}
+
+    def recover(c, stamp):
+        c.execute("UPDATE browser_qa_sessions SET state='interrupted',finished=? WHERE state='running' AND started<=?", (stamp, stamp-COOLDOWN))
+
+    def refresh_schedules(c, stamp):
+        c.execute("""UPDATE browser_qa_schedules SET state='stopped'
+            WHERE state IN ('scheduled','paused') AND account_id IN
+            (SELECT id FROM accounts WHERE disabled=1)""")
+        c.execute("""UPDATE browser_qa_schedules SET state='completed'
+            WHERE state IN ('scheduled','paused') AND max_runs <=
+            (SELECT COUNT(*) FROM browser_qa_sessions s WHERE s.schedule_id=browser_qa_schedules.id AND s.state!='running')""")
+        c.execute("UPDATE browser_qa_schedules SET state='expired' WHERE state IN ('scheduled','paused') AND expires<=?", (stamp,))
+
+    def claim(c, user_id, viewport, stamp, schedule_id=None):
+        # Same transaction and global cooldown for manual and scheduled sessions.
+        recover(c, stamp)
+        if c.execute("SELECT 1 FROM browser_qa_sessions WHERE state='running' OR started>? LIMIT 1", (stamp-COOLDOWN,)).fetchone():
+            return None
+        session_id = c.execute("INSERT INTO browser_qa_sessions(account_id,viewport,started,state,schedule_id) VALUES(?,?,?,'running',?)", (user_id,viewport,stamp,schedule_id)).lastrowid
+        log(c,user_id,"qa.browser_session_started",viewport)
+        return session_id
+
+    def execute(session_id, user_id, viewport):
+        try:
+            state, elapsed, checks = run_fixture(viewport)
+        except Exception:
+            logging.getLogger(__name__).exception("Browser fixture execution failed")
+            state, elapsed, checks = "browser_error", 0, {}
+        with db() as c:
+            c.execute("BEGIN IMMEDIATE")
+            c.execute("UPDATE browser_qa_sessions SET state=?,finished=?,elapsed_ms=?,checks=? WHERE id=? AND state='running'", (state,int(time.time()),elapsed,json.dumps(checks),session_id))
+            row = c.execute("SELECT id,viewport,started,finished,state,elapsed_ms,checks,schedule_id FROM browser_qa_sessions WHERE id=? AND account_id=?", (session_id,user_id)).fetchone()
+            log(c,user_id,"qa.browser_session_finished",row["state"])
+            refresh_schedules(c,int(time.time()))
+            return view(row)
 
     @app.get("/api/browser-qa/sessions")
     async def browser_sessions(request: Request, user_id: int = Depends(require_user)):
         local_only(request)
         with db() as c:
-            rows = c.execute("SELECT id,viewport,started,finished,state,elapsed_ms,checks FROM browser_qa_sessions WHERE account_id=? ORDER BY id DESC LIMIT 20", (user_id,)).fetchall()
+            rows = c.execute("SELECT id,viewport,started,finished,state,elapsed_ms,checks,schedule_id FROM browser_qa_sessions WHERE account_id=? ORDER BY id DESC LIMIT 20", (user_id,)).fetchall()
             return {"enabled": enabled(), "sessions": [view(row) for row in rows], "cooldown_seconds": COOLDOWN}
 
     @app.post("/api/browser-qa/sessions", status_code=201)
@@ -106,17 +169,120 @@ def install(app, db, log, require_user):
             raise HTTPException(403, "Explicit synthetic session authorization required")
         if not enabled():
             raise HTTPException(503, "Enable ZTIN_QA_BROWSER_SESSIONS=1 in local configuration")
-        stamp = int(time.time())
         with db() as c:
             c.execute("BEGIN IMMEDIATE")
-            c.execute("UPDATE browser_qa_sessions SET state='interrupted',finished=? WHERE state='running' AND started<=?", (stamp, stamp-COOLDOWN))
-            if c.execute("SELECT 1 FROM browser_qa_sessions WHERE state='running' OR started>? LIMIT 1", (stamp-COOLDOWN,)).fetchone():
+            session_id = claim(c,user_id,item.viewport,int(time.time()))
+            if session_id is None:
                 raise HTTPException(429, "Only one local browser diagnostic per five minutes")
-            session_id = c.execute("INSERT INTO browser_qa_sessions(account_id,viewport,started,state) VALUES(?,?,?,'running')", (user_id,item.viewport,stamp)).lastrowid
-            log(c,user_id,"qa.browser_session_started",item.viewport)
-        state, elapsed, checks = await run_in_threadpool(run_fixture, item.viewport)
+        return await run_in_threadpool(execute,session_id,user_id,item.viewport)
+
+    @app.get("/api/browser-qa/schedules")
+    async def browser_qa_schedules(request: Request, user_id: int = Depends(require_user)):
+        local_only(request)
         with db() as c:
-            c.execute("UPDATE browser_qa_sessions SET state=?,finished=?,elapsed_ms=?,checks=? WHERE id=? AND state='running'", (state,int(time.time()),elapsed,json.dumps(checks),session_id))
-            row = c.execute("SELECT id,viewport,started,finished,state,elapsed_ms,checks FROM browser_qa_sessions WHERE id=? AND account_id=?", (session_id,user_id)).fetchone()
-            log(c,user_id,"qa.browser_session_finished",row["state"])
-        return view(row)
+            c.execute("BEGIN IMMEDIATE")
+            stamp = int(time.time())
+            recover(c,stamp)
+            refresh_schedules(c,stamp)
+            rows = c.execute("""SELECT j.*, COUNT(s.id) attempts,
+                SUM(CASE WHEN s.state='passed' THEN 1 ELSE 0 END) passed,
+                SUM(CASE WHEN s.state NOT IN ('passed','running') THEN 1 ELSE 0 END) failed,
+                SUM(CASE WHEN s.state='running' THEN 1 ELSE 0 END) running,
+                AVG(s.elapsed_ms) average_ms FROM browser_qa_schedules j
+                LEFT JOIN browser_qa_sessions s ON s.schedule_id=j.id
+                WHERE j.account_id=? GROUP BY j.id ORDER BY j.id DESC LIMIT 20""",(user_id,)).fetchall()
+            return {"enabled":scheduler_enabled(),"max_runs":MAX_SCHEDULE_RUNS,
+                    "daily_service_limit":MAX_DAILY_SCHEDULED,"schedules":[dict(row) for row in rows]}
+
+    @app.post("/api/browser-qa/schedules", status_code=201)
+    async def browser_qa_schedule_create(item: ScheduleRequest, request: Request, user_id: int = Depends(require_user)):
+        local_only(request)
+        if not item.authorized:
+            raise HTTPException(403,"Explicit local QA schedule authorization required")
+        if not scheduler_enabled():
+            raise HTTPException(503,"Enable ZTIN_QA_BROWSER_SESSIONS and ZTIN_QA_BROWSER_SCHEDULER")
+        stamp = int(time.time())
+        # First run is due immediately; all attempts must fit the finite 24h window.
+        if (item.max_runs-1)*item.interval_minutes*60 >= DAY:
+            raise HTTPException(422,"Requested attempts do not fit within 24 hours")
+        with db() as c:
+            c.execute("BEGIN IMMEDIATE")
+            recover(c,stamp)
+            refresh_schedules(c,stamp)
+            if c.execute("SELECT 1 FROM browser_qa_schedules WHERE account_id=? AND state IN ('scheduled','paused')",(user_id,)).fetchone():
+                raise HTTPException(409,"Only one active or paused schedule per account")
+            schedule_id=c.execute("""INSERT INTO browser_qa_schedules(account_id,viewport,interval_minutes,max_runs,created,expires,next_run,state)
+                VALUES(?,?,?,?,?,?,?,'scheduled')""",(user_id,item.viewport,item.interval_minutes,item.max_runs,stamp,stamp+DAY,stamp)).lastrowid
+            log(c,user_id,"qa.browser_schedule_created",str(schedule_id))
+            return dict(c.execute("SELECT * FROM browser_qa_schedules WHERE id=?",(schedule_id,)).fetchone())
+
+    @app.post("/api/browser-qa/schedules/{schedule_id}/control")
+    async def browser_qa_schedule_control(schedule_id: int, item: ScheduleAction, request: Request, user_id: int = Depends(require_user)):
+        local_only(request)
+        stamp=int(time.time())
+        with db() as c:
+            c.execute("BEGIN IMMEDIATE")
+            recover(c,stamp)
+            refresh_schedules(c,stamp)
+            row=c.execute("SELECT * FROM browser_qa_schedules WHERE id=? AND account_id=?",(schedule_id,user_id)).fetchone()
+            if not row:
+                raise HTTPException(404,"Schedule not found")
+            allowed={"pause":("scheduled",),"resume":("paused",),"stop":("scheduled","paused")}
+            if row["state"] not in allowed[item.action]:
+                raise HTTPException(409,"Schedule cannot transition from current state")
+            if item.action=="resume" and not scheduler_enabled():
+                raise HTTPException(503,"Local scheduler is disabled")
+            state={"pause":"paused","resume":"scheduled","stop":"stopped"}[item.action]
+            c.execute("UPDATE browser_qa_schedules SET state=?,next_run=? WHERE id=?",(state,max(stamp,row["next_run"]),schedule_id))
+            log(c,user_id,"qa.browser_schedule_"+item.action,str(schedule_id))
+        return {"state":state}
+
+    def tick():
+        if not scheduler_enabled():
+            return False
+        stamp=int(time.time())
+        with db() as c:
+            c.execute("BEGIN IMMEDIATE")
+            recover(c,stamp)
+            refresh_schedules(c,stamp)
+            if c.execute("SELECT COUNT(*) FROM browser_qa_sessions WHERE schedule_id IS NOT NULL AND started>?",(stamp-DAY,)).fetchone()[0]>=MAX_DAILY_SCHEDULED:
+                return False
+            row=c.execute("""SELECT j.* FROM browser_qa_schedules j JOIN accounts a ON a.id=j.account_id
+                WHERE j.state='scheduled' AND a.disabled=0 AND j.next_run<=? AND j.expires>?
+                AND j.max_runs>(SELECT COUNT(*) FROM browser_qa_sessions s WHERE s.schedule_id=j.id)
+                ORDER BY j.next_run,j.id LIMIT 1""",(stamp,stamp)).fetchone()
+            if not row:
+                return False
+            session_id=claim(c,row["account_id"],row["viewport"],stamp,row["id"])
+            if session_id is None:
+                return False
+            # No burst/catch-up after downtime; next slot is relative to this actual start.
+            c.execute("UPDATE browser_qa_schedules SET next_run=? WHERE id=?",(stamp+row["interval_minutes"]*60,row["id"]))
+        execute(session_id,row["account_id"],row["viewport"])
+        return True
+
+    async def worker(stop):
+        while not stop.is_set():
+            try:
+                await run_in_threadpool(tick)
+            except Exception:
+                logging.getLogger(__name__).exception("Browser QA scheduler tick failed")
+            try:
+                await asyncio.wait_for(stop.wait(),timeout=15)
+            except TimeoutError:
+                pass
+
+    async def startup():
+        if scheduler_enabled():
+            app.state.browser_qa_stop=asyncio.Event()
+            app.state.browser_qa_task=asyncio.create_task(worker(app.state.browser_qa_stop))
+
+    async def shutdown():
+        task=getattr(app.state,"browser_qa_task",None)
+        if task:
+            app.state.browser_qa_stop.set()
+            await task
+
+    app.state.browser_qa_startup=startup
+    app.state.browser_qa_shutdown=shutdown
+    app.state.browser_qa_tick=tick

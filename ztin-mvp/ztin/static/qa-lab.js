@@ -65,7 +65,7 @@
     const rows=value.sessions.map(item=>{
       const row=document.createElement("p");
       const checks=Object.entries(item.checks||{}).map(([name,ok])=>name+": "+(ok?"pass":"fail")).join(" · ");
-      row.textContent=new Date(item.started*1000).toLocaleString()+" — "+item.viewport+" — "+item.state+(item.elapsed_ms==null?"":" — "+item.elapsed_ms+" ms")+(checks?" — "+checks:"");
+      row.textContent=new Date(item.started*1000).toLocaleString()+" — "+item.viewport+" — "+(item.schedule_id?"schedule #"+item.schedule_id:"manual")+" — "+item.state+(item.elapsed_ms==null?"":" — "+item.elapsed_ms+" ms")+(checks?" — "+checks:"");
       return row;
     });
     if(!rows.length){const empty=document.createElement("p");empty.textContent="No local browser sessions recorded.";rows.push(empty);}
@@ -82,5 +82,72 @@
     finally{busy=false;sessionConsent.checked=false;sessionConsent.disabled=!sessionEnabled;sessionControls();}
   });
   sessionHistory().then(()=>{if(sessionEnabled)sessionStatus.textContent="Ready for a local synthetic diagnostic.";}).catch(error=>{sessionStatus.textContent=error.message;});
+  const scheduleConsent=el("scheduleConsent"),scheduleStart=el("scheduleStart"),scheduleStatus=el("scheduleStatus");
+  let scheduleEnabled=false,scheduleBusy=false,hasActive=false,refreshBusy=false;
+  function scheduleControls(){
+    scheduleConsent.disabled=!scheduleEnabled||scheduleBusy||hasActive;
+    scheduleStart.disabled=scheduleConsent.disabled||!scheduleConsent.checked;
+  }
+  scheduleConsent.addEventListener("change",scheduleControls);
+  async function refreshSchedules(){
+    if(refreshBusy)return;
+    refreshBusy=true;
+    try{
+      const value=await request("/api/browser-qa/schedules");
+      scheduleEnabled=value.enabled;
+      hasActive=value.schedules.some(item=>["scheduled","paused"].includes(item.state));
+      scheduleControls();
+      const rows=value.schedules.map(item=>{
+        const card=document.createElement("div");card.className="schedule-card";
+        const heading=document.createElement("strong");
+        heading.textContent="Schedule #"+item.id+" · "+item.viewport+" · "+item.state;
+        const summary=document.createElement("p");
+        const finished=item.passed+item.failed;
+        summary.textContent=item.attempts+"/"+item.max_runs+" attempts · "+item.passed+" passed · "+item.failed+" failed · "+item.running+" running"+
+          (finished?" · "+Math.round(item.passed/finished*100)+"% pass rate":"")+
+          (item.average_ms==null?"":" · "+Math.round(item.average_ms)+" ms average");
+        const timing=document.createElement("p");
+        timing.textContent="Every "+item.interval_minutes+" min · Expires "+new Date(item.expires*1000).toLocaleString()+
+          (item.state==="scheduled"?" · Earliest next "+new Date(item.next_run*1000).toLocaleString():"");
+        card.append(heading,summary,timing);
+        const actions=item.state==="scheduled"?["pause","stop"]:item.state==="paused"?["resume","stop"]:[];
+        actions.forEach(action=>{
+          const button=document.createElement("button");button.type="button";button.textContent=action[0].toUpperCase()+action.slice(1);
+          button.disabled=scheduleBusy||(action==="resume"&&!scheduleEnabled);
+          button.addEventListener("click",async()=>{
+            if(scheduleBusy)return;
+            scheduleBusy=true;scheduleControls();button.disabled=true;
+            try{
+              await request("/api/browser-qa/schedules/"+item.id+"/control",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action})});
+              scheduleStatus.textContent="Schedule updated. Any in-flight run may finish.";
+            }catch(error){scheduleStatus.textContent=error.message;}
+            finally{scheduleBusy=false;scheduleControls();await refreshSchedules();}
+          });
+          card.append(button);
+        });
+        return card;
+      });
+      if(!rows.length){const empty=document.createElement("p");empty.textContent="No schedules yet.";rows.push(empty);}
+      el("scheduleHistory").replaceChildren(...rows);
+      if(!scheduleEnabled) scheduleStatus.textContent="Scheduler disabled. Set ZTIN_QA_BROWSER_SESSIONS=1 and ZTIN_QA_BROWSER_SCHEDULER=1.";
+      else if(scheduleStatus.textContent==="Checking scheduler configuration...")scheduleStatus.textContent="Ready. Schedules run locally while the service is running.";
+      await sessionHistory();
+    }finally{refreshBusy=false;}
+  }
+  const refreshSafe=()=>refreshSchedules().catch(error=>{scheduleStatus.textContent=error.message;});
+  el("scheduleRefresh").addEventListener("click",refreshSafe);
+  el("scheduleForm").addEventListener("submit",async event=>{
+    event.preventDefault();
+    if(!scheduleEnabled||scheduleBusy||hasActive||!scheduleConsent.checked)return;
+    scheduleBusy=true;scheduleControls();
+    try{
+      await request("/api/browser-qa/schedules",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({authorized:true,viewport:el("scheduleViewport").value,interval_minutes:Number(el("scheduleInterval").value),max_runs:Number(el("scheduleRuns").value)})});
+      scheduleStatus.textContent="Schedule created. The worker will run the first eligible test.";
+    }catch(error){scheduleStatus.textContent=error.message;}
+    finally{scheduleBusy=false;scheduleConsent.checked=false;scheduleControls();await refreshSafe();}
+  });
+  refreshSafe();
+  setInterval(()=>{if(!document.hidden&&!scheduleBusy)refreshSafe();},15000);
 })();
 

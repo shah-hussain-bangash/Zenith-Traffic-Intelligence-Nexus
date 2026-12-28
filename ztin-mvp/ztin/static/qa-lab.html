@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ZTIN | Browser QA lab</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f5f8fa;color:#142c40;font:16px/1.6 system-ui,sans-serif}header{background:#142c40;color:white;padding:24px max(24px,calc((100% - 900px)/2));white-space:nowrap}main{max-width:900px;margin:36px auto;padding:0 20px}a{color:#087e80}header a{color:#b9e6e1}section{background:white;border:1px solid #dce5e8;border-radius:16px;padding:28px;margin:20px 0}h1,h2{line-height:1.2}h1{font-size:32px}h2{font-size:20px}dl{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:20px 0}dt{color:#4d6574}dd{margin:0;font-weight:650;overflow-wrap:anywhere}button{background:#087e80;color:white;font:inherit;font-weight:650;border:0;border-radius:8px;padding:12px 20px;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}label{display:flex;gap:12px;align-items:flex-start;margin:18px 0}input{margin-top:7px}#result{padding:12px;background:#edf6f7;border-radius:8px;overflow-wrap:anywhere}small{color:#4d6574}
+*{box-sizing:border-box}body{margin:0;background:#f5f8fa;color:#142c40;font:16px/1.6 system-ui,sans-serif}header{background:#142c40;color:white;padding:24px max(24px,calc((100% - 900px)/2));white-space:nowrap}main{max-width:900px;margin:36px auto;padding:0 20px}a{color:#087e80}header a{color:#b9e6e1}section{background:white;border:1px solid #dce5e8;border-radius:16px;padding:28px;margin:20px 0}h1,h2{line-height:1.2}h1{font-size:32px}h2{font-size:20px}dl{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:20px 0}dt{color:#4d6574}dd{margin:0;font-weight:650;overflow-wrap:anywhere}button{background:#087e80;color:white;font:inherit;font-weight:650;border:0;border-radius:8px;padding:12px 20px;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}label{display:flex;gap:12px;align-items:flex-start;margin:18px 0}input{margin-top:7px}#result{padding:12px;background:#edf6f7;border-radius:8px;overflow-wrap:anywhere}small{color:#4d6574}.schedule-fields{display:flex;flex-wrap:wrap;gap:16px}.schedule-fields label{flex:1;min-width:140px;display:block;margin:0}.schedule-fields input,.schedule-fields select{width:100%;padding:9px;border:1px solid #b8cbd0;border-radius:6px;font:inherit}.schedule-card{border-top:1px solid #dce5e8;padding:16px 0}.schedule-card p{margin:6px 0}.schedule-card button{margin:8px 8px 0 0;padding:8px 14px}.schedule-actions{display:flex;gap:12px;flex-wrap:wrap}
 </style></head><body>
 <header>ZENITH NEXUS &nbsp; / &nbsp; <a href="/portal#campaigns">Campaigns</a></header>
 <main><h1>Browser session QA lab</h1><p>Run a controlled local browser journey and independently verify GA4 diagnostics in a dedicated test property.</p>
@@ -13,6 +13,21 @@
 <p id="sessionStatus" role="status">Checking configuration...</p>
 <h3>Recent sessions</h3><div id="sessionHistory" aria-live="polite"></div>
 <small>One session per five minutes across the local service. Results are QA evidence, not visitors.</small></section>
+<section><h2>Automated browser QA schedules</h2>
+<p>Schedule repeated offline fixture tests for up to 24 hours. No external browsing or analytics events.</p>
+<form id="scheduleForm">
+<div class="schedule-fields">
+<label>Viewport<select id="scheduleViewport"><option value="desktop">Desktop</option><option value="mobile">Mobile</option></select></label>
+<label>Interval (minutes)<input id="scheduleInterval" type="number" min="5" max="1440" value="15" required></label>
+<label>Maximum attempts<input id="scheduleRuns" type="number" min="1" max="12" value="4" required></label>
+</div>
+<label><input type="checkbox" id="scheduleConsent" disabled>I authorize the selected number of local synthetic tests within the next 24 hours.</label>
+<div class="schedule-actions"><button id="scheduleStart" disabled>Create schedule</button><button type="button" id="scheduleRefresh">Refresh results</button></div>
+</form>
+<p id="scheduleStatus" role="status">Checking scheduler configuration...</p>
+<div id="scheduleHistory"></div>
+<small>One active schedule per account. Shared five-minute browser cooldown and 24 scheduled attempts per rolling day across the service. Missed slots are not replayed. Pause or stop prevents future runs; an in-flight run may finish.</small>
+</section>
 <section><h2>Test destination</h2><dl><dt>Property ID</dt><dd id="property">Not configured</dd><dt>Measurement ID</dt><dd id="measurement">Not configured</dd><dt>Event</dt><dd>ztin_qa_check</dd><dt>Mode</dt><dd>Debug / local QA</dd></dl>
 <p id="config" role="status">Checking configuration...</p>
 <label><input type="checkbox" id="consent" disabled>I confirm this measurement ID belongs to the separate QA-only property, not any live website or production analytics property. I authorize one selected debug diagnostic to Google Analytics.</label>
