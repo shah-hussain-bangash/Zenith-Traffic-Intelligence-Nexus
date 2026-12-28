@@ -13,6 +13,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 from . import browser_sessions, website_monitor
+from .warehouse import capture_snapshot
 from .advanced import ga4_snapshot, seo_snapshot
 
 DAY = 86400
@@ -193,14 +194,16 @@ def install(app, db, log, require_user, now, configured, credential_source, cred
                 if not matches(t,job):
                     result="configuration_changed"
                 if result=="saved":
+                    created=now()
                     if job["provider"]=="GA4":
                         c.execute("""INSERT INTO advanced_ga4_reports(site_id,start,end,payload,created)
                            VALUES(?,?,?,?,?) ON CONFLICT(site_id,start,end) DO UPDATE SET payload=excluded.payload,created=excluded.created""",
-                           (job["site_id"],st,en,json.dumps(report),now()))
+                           (job["site_id"],st,en,json.dumps(report),created))
                     else:
                         c.execute("""INSERT INTO portfolio_search_reports(site_id,start,end,property,totals,created)
                            VALUES(?,?,?,?,?,?) ON CONFLICT(site_id,start,end) DO UPDATE SET property=excluded.property,totals=excluded.totals,created=excluded.created""",
-                           (job["site_id"],st,en,job["reference"],json.dumps(report["totals"]),now()))
+                           (job["site_id"],st,en,job["reference"],json.dumps(report["totals"]),created))
+                    capture_snapshot(c,job["site_id"],job["provider"],job["url"],job["reference"],st,en,report,created,created)
                     log(c,t["account_id"],"portfolio_sync.saved",f"{job['provider']} report {st} to {en}")
                 finish(c,fresh,aid,result,done)
             return True

@@ -116,3 +116,13 @@ Open the authenticated local [website portfolio](http://127.0.0.1:8001/website-p
 ### Enterprise multi-website analytics synchronization (Phase 3.7)
 
 The authenticated local `/analytics-sync` dashboard creates explicit finite read-only GA4 and Search Console snapshot plans for selected registered websites, writes validated matching reports into the existing portfolio intelligence tables, and shows freshness, bounded retry status and exportable attempt history. The new worker is disabled by default; enable `ZTIN_PORTFOLIO_SYNC=1` only after configuring authorized per-site Google credentials and references. No visits, analytics writes, or QA-property reads are driven by these plans. See the [local setup](ztin-mvp/SETUP-LOCAL.md).
+
+### Enterprise analytics warehouse and historical intelligence (Phase 3.8)
+
+Open [Historical intelligence](http://127.0.0.1:8001/analytics-warehouse) after signing in to the local workspace. The warehouse archives normalized, scoped GA4 and Search Console report totals from successful manual and scheduled report reads, including explicitly dated GA4 prior-period totals. It retains distinct report revisions with timestamps and evidence digests, rather than replacing historical results.
+
+- Select provider, metric, up to 366 historical days, and website; inspect the portfolio ranking, immediately preceding equal-length comparison, day/week/month/year trend, coverage, and exact-period revisions.
+- Exact-period totals take precedence. Complete daily observations may roll up page views, engagement duration, search clicks/impressions, and weighted CTR only. Unique users, sessions, engagement rates and average search position require an exact report. No extrapolation, zero-filling, overlapping rollup, or cross-site user aggregation.
+- Backfill is an explicit local import of up to 1,000 already-saved source reports in a selected window (and optionally one website). It cannot restore reports overwritten before the warehouse existed or fetch Google data. Existing manual and Phase 3.7 scheduled reads populate the warehouse automatically.
+- JSON evidence exports contain scoped aggregate metrics, report IDs, dates and provenance (not credentials or raw visitor records). Report queries use current website/property associations, exclude demo and configured QA GA4 property, and limit normalized records and evidence metadata. Review flags are a simple count-change heuristic, not causal or statistical findings.
+- Local SQLite MVP; no production deployment, external warehouse infrastructure, synthetic page views, or analytics event submission. See [local setup](ztin-mvp/SETUP-LOCAL.md) and [warehouse source](ztin-mvp/ztin/warehouse.py).

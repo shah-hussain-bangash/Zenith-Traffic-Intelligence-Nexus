@@ -12,6 +12,7 @@ import httpx
 from fastapi import Depends, HTTPException
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
+from .warehouse import capture_snapshot
 from .providers import PullInput, request_report
 from .advanced import AdvancedInput, validate_window, ga4_snapshot, RealtimeInput, ga4_realtime, seo_snapshot
 
@@ -242,6 +243,7 @@ def install(app,db,site,log,require_user,now):
                     raise HTTPException(409,"Website configuration changed; retry after checking settings")
                 created=now()
                 c.execute("INSERT INTO advanced_ga4_reports(site_id,start,end,payload,created) VALUES(?,?,?,?,?) ON CONFLICT(site_id,start,end) DO UPDATE SET payload=excluded.payload,created=excluded.created",(item.site_id,str(item.start),str(item.end),json.dumps(report),created))
+                capture_snapshot(c,item.site_id,"GA4",url,profile.get("ga4_property",""),str(item.start),str(item.end),report,created,created)
                 log(c,user_id,"analytics.advanced","GA4 performance snapshot retrieved")
             return {"report":report,"created":created}
         finally:
@@ -272,6 +274,7 @@ def install(app,db,site,log,require_user,now):
                 if current["demo"] or current["url"]!=selected["url"] or (dict(p) if p else {})!=profile or not active or active["disabled"]:raise HTTPException(409,"Website configuration changed; retry after checking settings")
                 created=now()
                 c.execute("INSERT INTO portfolio_search_reports(site_id,start,end,property,totals,created) VALUES(?,?,?,?,?,?) ON CONFLICT(site_id,start,end) DO UPDATE SET property=excluded.property,totals=excluded.totals,created=excluded.created",(item.site_id,str(item.start),str(item.end),profile.get('search_property',''),json.dumps(report.get('totals')),created))
+                capture_snapshot(c,item.site_id,"Search Console",selected["url"],profile.get("search_property",""),str(item.start),str(item.end),report,created,created)
                 log(c,user_id,"analytics.seo","Search Console SEO report retrieved")
             return {"report":report,"retrieved":created}
         finally:release(key)
