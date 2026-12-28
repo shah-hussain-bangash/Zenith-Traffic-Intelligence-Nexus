@@ -138,3 +138,7 @@ Phase 3.9 is paused while this opt-in QA module extends the local browser engine
 ### Browser Simulation V2.1 — runtime assurance and execution evidence
 
 The existing [browser journeys dashboard](http://127.0.0.1:8001/browser-journeys) now offers an explicitly authorized, fixed two-document offline self-test using the same sandboxed journey runner. No staging hostname or external traffic is needed. It records durable account-scoped evidence, shares the two journey slots, and provides bounded cooldown and daily limits. Staging and local results expose step/render latency, outline dimensions and failure stages without raw HTML, exceptions or analytics writes. See [setup](ztin-mvp/SETUP-LOCAL.md).
+
+### Browser Simulation V2.2 — offline visual regression evidence
+
+The browser journeys dashboard adds optional viewport PNG capture for the two fixed offline fixtures, per-viewport baseline selection and exact SHA-256 PNG-file comparison. Screenshots are local, authenticated and account-scoped; no external site images or analytics traffic are generated. The JSON evidence export includes screenshot metadata, not image bytes. This is a reproducible visual regression signal, not a pixel similarity score or full live website rendering.

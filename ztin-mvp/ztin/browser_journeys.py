@@ -1,5 +1,7 @@
 """Authorized staging-page diagnostics: identified HTTPS sampling and inert, offline Chromium journeys."""
 import asyncio
+import hashlib
+import struct
 import http.client
 import json
 import logging
@@ -12,7 +14,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator
 from starlette.concurrency import run_in_threadpool
 
@@ -27,6 +29,8 @@ MAX_ATTEMPTS=4
 TTL=7*86400
 MAX_BYTES=128*1024
 MAX_PLANS=20
+MAX_PNG_BYTES=512*1024
+VISUAL_HISTORY=20
 SELFTEST_COOLDOWN=120
 SELFTEST_DAILY_LIMIT=12
 SELFTEST_PAGES={
@@ -64,6 +68,22 @@ class SelfTest(BaseModel):
     model_config=ConfigDict(extra="forbid")
     authorized:StrictBool
     viewport:Literal["desktop","mobile"]
+    capture_visual:StrictBool=False
+
+class Baseline(BaseModel):
+    model_config=ConfigDict(extra="forbid")
+    run_id:StrictInt=Field(gt=0)
+    confirm:StrictBool
+
+def png_metadata(data,viewport):
+    """Only bounded PNG bytes from the trusted local screenshot pipeline are retained."""
+    if not isinstance(data,bytes) or not 33<=len(data)<=MAX_PNG_BYTES or data[:8]!=b"\x89PNG\r\n\x1a\n" or data[8:16]!=b"\x00\x00\x00\x0dIHDR":
+        return None
+    width,height=struct.unpack(">II",data[16:24])
+    expected=browser_sessions.VIEWPORTS[viewport]
+    if (width,height)!=(expected["width"],expected["height"]):return None
+    return {"digest":hashlib.sha256(data).hexdigest(),"width":width,"height":height,"size_bytes":len(data)}
+
 
 def enabled():
     return os.getenv("ZTIN_BROWSER_JOURNEYS")=="1" and browser_snapshot.enabled()
@@ -103,8 +123,9 @@ def fetch_page(url,path):
     finally:
         if conn:conn.close()
 
-def run_journey(url,viewport,steps):
+def run_journey(url,viewport,steps,visual=None):
     """One sandboxed offline browser; sequentially render safe outlines in a fresh context."""
+    if visual is not None and url is not None:raise ValueError("Visual evidence is restricted to fixed offline fixtures")
     started=time.monotonic();results=[];stage="launch";item=None
     try:
         from playwright.sync_api import sync_playwright
@@ -145,6 +166,18 @@ def run_journey(url,viewport,steps):
                                     render_ms=render_ms,step_ms=round((time.monotonic()-step_started)*1000),
                                     outline_height=measures["height"],outline_width=measures["width"],viewport_width=measures["viewport"])
                         if not all(checks.values()):item["failure_stage"]="assertions"
+                        if visual is not None:
+                            # Screenshot the same viewport position for reproducible exact-file comparison.
+                            try:
+                                page.evaluate("() => scrollTo(0,0)")
+                                png=page.screenshot(type="png",full_page=False,animations="disabled",caret="hide",timeout=5000)
+                                meta=png_metadata(png,viewport)
+                                if meta:
+                                    visual[step["path"]]=png
+                                    item["visual_state"]="captured"
+                                else:item["visual_state"]="invalid_or_oversize"
+                            except Exception:item["visual_state"]="capture_error"
+
                         results.append(item);passed=item["state"]=="passed";item=None
                         if not passed:break
                     stage="cleanup"
@@ -176,6 +209,14 @@ def install(app,db,log,require_user):
           started INTEGER NOT NULL,finished INTEGER,state TEXT NOT NULL,elapsed_ms INTEGER,results TEXT NOT NULL DEFAULT '[]');
         CREATE INDEX IF NOT EXISTS journey_selftest_started ON browser_journey_selftests(started);
         CREATE INDEX IF NOT EXISTS journey_selftest_owner ON browser_journey_selftests(account_id,id);
+        CREATE TABLE IF NOT EXISTS browser_journey_visuals(
+          run_id INTEGER NOT NULL REFERENCES browser_journey_selftests(id),path TEXT NOT NULL,png BLOB NOT NULL,
+          digest TEXT NOT NULL,width INTEGER NOT NULL,height INTEGER NOT NULL,size_bytes INTEGER NOT NULL,
+          PRIMARY KEY(run_id,path));
+        CREATE TABLE IF NOT EXISTS browser_journey_baselines(
+          account_id INTEGER NOT NULL REFERENCES accounts(id),viewport TEXT NOT NULL,
+          run_id INTEGER NOT NULL REFERENCES browser_journey_selftests(id),selected INTEGER NOT NULL,
+          PRIMARY KEY(account_id,viewport));
         """)
     def valid(row):
         return not row["demo"] and not row["disabled"] and row["url"]==row["current_url"] and allowed(row["url"])==row["host"]
@@ -219,6 +260,33 @@ def install(app,db,log,require_user):
                 log(c,row["account_id"],"journey.finished",f"Plan {row['id']}: {result}")
             maintain(c,int(time.time()))
         return True
+    def visual_info(c,user_id,selftests):
+        baseline={r["viewport"]:dict(r) for r in c.execute(
+            "SELECT viewport,run_id,selected FROM browser_journey_baselines WHERE account_id=?",(user_id,))}
+        ids={r["id"] for r in selftests}|{r["run_id"] for r in baseline.values()}
+        captures={}
+        if ids:
+            placeholders=",".join("?" for _ in ids)
+            for row in c.execute(f"""SELECT v.run_id,v.path,v.digest,v.width,v.height,v.size_bytes,t.viewport
+              FROM browser_journey_visuals v JOIN browser_journey_selftests t ON v.run_id=t.id
+              WHERE t.account_id=? AND v.run_id IN ({placeholders}) ORDER BY v.run_id,v.path""",(user_id,*sorted(ids))):
+                captures.setdefault(row["run_id"],[]).append(dict(row))
+        for run in selftests:
+            run["visuals"]=captures.get(run["id"],[])
+            b=baseline.get(run["viewport"])
+            previous={r["path"]:r for r in captures.get(b["run_id"],[])} if b else {}
+            for v in run["visuals"]:
+                p=previous.get(v["path"])
+                v["comparison"]="no_baseline" if not p else "matches" if p["digest"]==v["digest"] else "changed"
+                v["baseline_run_id"]=b["run_id"] if p else None
+        return list(baseline.values())
+    def prune_visuals(c,user_id):
+        # Keep the most recent 20 runs and the two explicitly selected baselines; test metadata is retained.
+        c.execute("""DELETE FROM browser_journey_visuals WHERE run_id IN
+          (SELECT id FROM browser_journey_selftests WHERE account_id=?)
+          AND run_id NOT IN (SELECT id FROM browser_journey_selftests WHERE account_id=? ORDER BY id DESC LIMIT ?)
+          AND run_id NOT IN (SELECT run_id FROM browser_journey_baselines WHERE account_id=?)""",
+          (user_id,user_id,VISUAL_HISTORY,user_id))
     def snapshot(c,user_id):
         stamp=int(time.time())
         sites=[{**dict(r),"eligible":bool(not r["demo"] and allowed(r["url"]))} for r in c.execute("SELECT id,name,url,demo FROM sites WHERE account_id=? ORDER BY name,id",(user_id,))]
@@ -231,11 +299,12 @@ def install(app,db,log,require_user):
           WHERE s.account_id=? ORDER BY r.id DESC LIMIT 100""",(user_id,))]
         selftests=[{**dict(r),"results":json.loads(r["results"])} for r in c.execute(
             "SELECT * FROM browser_journey_selftests WHERE account_id=? ORDER BY id DESC LIMIT 20",(user_id,))]
-        return {"selftests":selftests,"selftest_cooldown_seconds":SELFTEST_COOLDOWN,"selftest_daily_limit":SELFTEST_DAILY_LIMIT,"scope":"authorized_staging_qa","enabled":enabled(),"workers":WORKERS,"daily_limit":DAILY_LIMIT,"sites":sites,"plans":plans,"runs":runs,"generated_at":stamp}
+        baselines=visual_info(c,user_id,selftests)
+        return {"visual_baselines":baselines,"selftests":selftests,"selftest_cooldown_seconds":SELFTEST_COOLDOWN,"selftest_daily_limit":SELFTEST_DAILY_LIMIT,"scope":"authorized_staging_qa","enabled":enabled(),"workers":WORKERS,"daily_limit":DAILY_LIMIT,"sites":sites,"plans":plans,"runs":runs,"generated_at":stamp}
     @app.get("/browser-journeys",include_in_schema=False)
     async def journey_page(request:Request,user_id:int=Depends(require_user)):
         browser_sessions.local_only(request)
-        return HTMLResponse((STATIC/"browser-journeys.html").read_text(encoding="utf-8"),headers={**website_monitor.HEADERS,"Content-Security-Policy":website_monitor.CSP})
+        return HTMLResponse((STATIC/"browser-journeys.html").read_text(encoding="utf-8"),headers={**website_monitor.HEADERS,"Content-Security-Policy":website_monitor.CSP+"; img-src 'self'"})
     @app.get("/api/browser-journeys")
     async def journey_status(request:Request,user_id:int=Depends(require_user)):
         browser_sessions.local_only(request)
@@ -260,16 +329,53 @@ def install(app,db,log,require_user):
             if c.execute("SELECT COUNT(*) FROM browser_journey_selftests WHERE started>?",(stamp-86400,)).fetchone()[0]>=SELFTEST_DAILY_LIMIT:
                 raise HTTPException(429,"Local journey self-test daily budget reached")
             rid=c.execute("INSERT INTO browser_journey_selftests(account_id,viewport,started,state) VALUES(?,?,?,'running')",(user_id,item.viewport,stamp)).lastrowid
-        try:result,elapsed,steps=await run_in_threadpool(run_journey,None,item.viewport,SELFTEST_STEPS)
+        visual={} if item.capture_visual else None
+        try:
+            if visual is None:result,elapsed,steps=await run_in_threadpool(run_journey,None,item.viewport,SELFTEST_STEPS)
+            else:result,elapsed,steps=await run_in_threadpool(run_journey,None,item.viewport,SELFTEST_STEPS,visual)
         except Exception:result,elapsed,steps="browser_error",0,[]
         with db() as c:
             c.execute("BEGIN IMMEDIATE")
             if c.execute("UPDATE browser_journey_selftests SET finished=?,state=?,elapsed_ms=?,results=? WHERE id=? AND state='running'",
                          (int(time.time()),result,elapsed,json.dumps(steps),rid)).rowcount:
+                if visual is not None:
+                    for path,png in visual.items():
+                        meta=png_metadata(png,item.viewport)
+                        if path in SELFTEST_PAGES and meta:
+                            c.execute("INSERT INTO browser_journey_visuals(run_id,path,png,digest,width,height,size_bytes) VALUES(?,?,?,?,?,?,?)",
+                              (rid,path,png,meta["digest"],meta["width"],meta["height"],meta["size_bytes"]))
+                prune_visuals(c,user_id)
                 log(c,user_id,"journey.selftest",result)
             record=dict(c.execute("SELECT * FROM browser_journey_selftests WHERE id=? AND account_id=?",(rid,user_id)).fetchone())
             record["results"]=json.loads(record["results"])
+            visual_info(c,user_id,[record])
         return record
+    @app.get("/api/browser-journeys/visual/{run_id}/{step}")
+    async def journey_visual(run_id:int,step:int,request:Request,user_id:int=Depends(require_user)):
+        browser_sessions.local_only(request)
+        paths=list(SELFTEST_PAGES)
+        if not 0<=step<len(paths):raise HTTPException(404,"Visual evidence not found")
+        with db() as c:
+            r=c.execute("""SELECT v.png FROM browser_journey_visuals v JOIN browser_journey_selftests t ON t.id=v.run_id
+              WHERE t.account_id=? AND v.run_id=? AND v.path=?""",(user_id,run_id,paths[step])).fetchone()
+        if not r:raise HTTPException(404,"Visual evidence not found")
+        return Response(bytes(r["png"]),media_type="image/png",headers={**website_monitor.HEADERS,"X-Content-Type-Options":"nosniff"})
+    @app.post("/api/browser-journeys/visual/baseline")
+    async def journey_baseline(item:Baseline,request:Request,user_id:int=Depends(require_user)):
+        browser_sessions.local_only(request)
+        if not item.confirm:raise HTTPException(403,"Confirm the selected visual baseline")
+        with db() as c:
+            c.execute("BEGIN IMMEDIATE")
+            run=c.execute("SELECT * FROM browser_journey_selftests WHERE id=? AND account_id=?",(item.run_id,user_id)).fetchone()
+            if not run:raise HTTPException(404,"Self-test not found")
+            paths={r[0] for r in c.execute("SELECT path FROM browser_journey_visuals WHERE run_id=?",(item.run_id,))}
+            if run["state"]!="passed" or paths!=set(SELFTEST_PAGES):raise HTTPException(409,"A passed run with both screenshots is required")
+            c.execute("""INSERT INTO browser_journey_baselines(account_id,viewport,run_id,selected) VALUES(?,?,?,?)
+              ON CONFLICT(account_id,viewport) DO UPDATE SET run_id=excluded.run_id,selected=excluded.selected""",
+              (user_id,run["viewport"],item.run_id,int(time.time())))
+            prune_visuals(c,user_id)
+            log(c,user_id,"journey.visual_baseline",f"Self-test {item.run_id}, {run['viewport']}")
+        return {"run_id":item.run_id,"viewport":run["viewport"]}
     @app.post("/api/browser-journeys/plans",status_code=201)
     async def journey_create(item:Plan,request:Request,user_id:int=Depends(require_user)):
         browser_sessions.local_only(request)

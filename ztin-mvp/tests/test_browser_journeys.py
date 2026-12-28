@@ -151,3 +151,75 @@ class JourneyTests(unittest.TestCase):
             pw.chromium.launch.side_effect=RuntimeError("private path")
             result,_,evidence=self.run_original(None,"mobile",j.SELFTEST_STEPS)
             self.assertEqual(result,"browser_launch_error");self.assertEqual(evidence,[])
+
+    @staticmethod
+    def png(viewport="desktop",value=0):
+        import struct,zlib
+        from ztin.browser_sessions import VIEWPORTS
+        w,h=VIEWPORTS[viewport]["width"],VIEWPORTS[viewport]["height"]
+        def chunk(kind,data):
+            return struct.pack(">I",len(data))+kind+data+struct.pack(">I",zlib.crc32(kind+data))
+        return b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",w,h,8,2,0,0,0))+chunk(b"IDAT",zlib.compress((b"\0"+bytes([value])*w*3)*h))+chunk(b"IEND",b"")
+
+    def test_visual_capture_pipeline(self):
+        png=self.png("mobile")
+        self.assertIsNotNone(j.png_metadata(png,"mobile"))
+        self.assertIsNone(j.png_metadata(png,"desktop"))
+        self.assertIsNone(j.png_metadata(b"not png","mobile"))
+        self.assertIsNone(j.png_metadata(png+b"x"*j.MAX_PNG_BYTES,"mobile"))
+        pw=MagicMock();browser=pw.chromium.launch.return_value;ctx=browser.new_context.return_value;page=ctx.new_page.return_value
+        manager=MagicMock();manager.__enter__.return_value=pw
+        page.evaluate.side_effect=[{"height":800,"width":390,"viewport":390},True,None,{"height":2000,"width":390,"viewport":390},True,None]
+        page.screenshot.return_value=png
+        visuals={}
+        with patch("playwright.sync_api.sync_playwright",return_value=manager),patch("ztin.browser_journeys.fetch_page") as network:
+            state,_,evidence=self.run_original(None,"mobile",j.SELFTEST_STEPS,visuals)
+            self.assertEqual(state,"passed")
+            self.assertEqual(set(visuals),set(j.SELFTEST_PAGES))
+            self.assertEqual(page.screenshot.call_count,2)
+            self.assertFalse(page.screenshot.call_args.kwargs["full_page"])
+            self.assertTrue(all(r["visual_state"]=="captured" for r in evidence))
+            with self.assertRaises(ValueError):
+                self.run_original("https://one.example.org","mobile",j.SELFTEST_STEPS,{})
+            network.assert_not_called()
+
+    def test_visual_baseline_isolation_comparison_and_retention(self):
+        url="/api/browser-journeys/selftest"; baseline="/api/browser-journeys/visual/baseline"
+        shade=0
+        def run(target,viewport,steps,visual):
+            self.assertIsNone(target)
+            visual["/fixture/start"]=self.png(viewport,shade)
+            visual["/fixture/detail"]=self.png(viewport)
+            return "passed",20,[{"path":p,"state":"passed"} for p in j.SELFTEST_PAGES]
+        self.run.side_effect=run
+        def create(viewport="desktop"):
+            response=self.c.post(url,json={"authorized":True,"viewport":viewport,"capture_visual":True})
+            self.assertEqual(response.status_code,201,response.text)
+            self.clock.return_value+=121
+            return response.json()
+        with patch.object(j,"VISUAL_HISTORY",1):
+            first=create()
+            rid=first["id"]; image=f"/api/browser-journeys/visual/{rid}/0"
+            self.assertEqual(len(first["visuals"]),2)
+            self.assertTrue(all(v["comparison"]=="no_baseline" for v in first["visuals"]))
+            self.assertEqual(self.c.get(image).content,self.png())
+            self.assertEqual(self.c.get(image).headers["content-type"],"image/png")
+            self.assertEqual(self.c.get(image).headers["cache-control"],"no-store")
+            self.assertEqual(self.other.get(image).status_code,404)
+            self.assertEqual(self.c.post(baseline,json={"run_id":rid,"confirm":False}).status_code,403)
+            self.assertEqual(self.other.post(baseline,json={"run_id":rid,"confirm":True}).status_code,404)
+            self.assertEqual(self.c.post(baseline,json={"run_id":rid,"confirm":True}).status_code,200)
+            shade=1
+            second=create()
+            result={v["path"]:v["comparison"] for v in second["visuals"]}
+            self.assertEqual(result,{"/fixture/start":"changed","/fixture/detail":"matches"})
+            third=create("mobile")
+            self.assertTrue(all(v["comparison"]=="no_baseline" for v in third["visuals"]))
+            self.assertEqual(self.c.get(image).status_code,200)
+            self.assertEqual(self.c.get(f"/api/browser-journeys/visual/{second['id']}/0").status_code,404)
+            self.assertEqual(self.data(self.other)["visual_baselines"],[])
+            export=self.c.get("/api/browser-journeys/export").json()
+            self.assertEqual(export["visual_baselines"][0]["run_id"],rid)
+            self.assertTrue(all("png" not in v for r in export["selftests"] for v in r["visuals"]))
+            self.assertIn("img-src 'self'",self.c.get("/browser-journeys").headers["content-security-policy"])
+            self.assertEqual(self.c.post(baseline,json={"run_id":second["id"],"confirm":True}).status_code,409)
