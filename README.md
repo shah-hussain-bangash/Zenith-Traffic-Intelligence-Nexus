@@ -126,3 +126,11 @@ Open [Historical intelligence](http://127.0.0.1:8001/analytics-warehouse) after 
 - Backfill is an explicit local import of up to 1,000 already-saved source reports in a selected window (and optionally one website). It cannot restore reports overwritten before the warehouse existed or fetch Google data. Existing manual and Phase 3.7 scheduled reads populate the warehouse automatically.
 - JSON evidence exports contain scoped aggregate metrics, report IDs, dates and provenance (not credentials or raw visitor records). Report queries use current website/property associations, exclude demo and configured QA GA4 property, and limit normalized records and evidence metadata. Review flags are a simple count-change heuristic, not causal or statistical findings.
 - Local SQLite MVP; no production deployment, external warehouse infrastructure, synthetic page views, or analytics event submission. See [local setup](ztin-mvp/SETUP-LOCAL.md) and [warehouse source](ztin-mvp/ztin/warehouse.py).
+
+### Browser Simulation V2 — staging browser journeys
+
+Phase 3.9 is paused while this opt-in QA module extends the local browser engine. [Browser journeys dashboard](http://127.0.0.1:8001/browser-journeys) | [Backend](ztin-mvp/ztin/browser_journeys.py) | [Setup](ztin-mvp/SETUP-LOCAL.md).
+
+- Multi-website plans for explicitly allowlisted, operator-owned staging HTTPS roots; up to three distinct public read-only paths, desktop/mobile viewport, heading and outline scroll assertions.
+- Finite durable schedules, pause/resume/stop, two parallel worker slots, shared daily and per-host budgets, interrupted-run recovery and account-scoped JSON execution evidence.
+- Identified bounded HTTP samples, TLS verification and public-IP pinning; sanitized local outline rendering in offline Chromium, no remote scripts, tracking calls, forms or audience delivery. Synthetic diagnostics are deliberately separate from production analytics.

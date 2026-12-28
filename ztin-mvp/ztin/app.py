@@ -22,6 +22,7 @@ from .qa_observability import install as install_qa_observability
 from .website_monitor import install as install_website_monitor
 from .website_portfolio import install as install_website_portfolio
 from .warehouse import install as install_warehouse
+from .browser_journeys import install as install_journeys
 from .social import install as install_social
 from .agency import install as install_agency
 from .billing import install as install_billing
@@ -200,9 +201,11 @@ def create_app(db_path: Path | str | None = None):
         await application.state.social_startup()
         await application.state.browser_qa_startup()
         await application.state.website_monitor_startup()
+        await application.state.journey_startup()
         try:
             yield
         finally:
+            await application.state.journey_shutdown()
             await application.state.website_monitor_shutdown()
             await application.state.browser_qa_shutdown()
             await application.state.social_shutdown()
@@ -538,7 +541,7 @@ def create_app(db_path: Path | str | None = None):
 
     @app.get("/static/{filename}", include_in_schema=False)
     async def static_file(filename: str):
-        media = {"style.css": "text/css", "app.js": "application/javascript", "marketing.css":"text/css", "auth.js":"application/javascript", "portal.js":"application/javascript", "marketing.js":"application/javascript", "enterprise.js":"application/javascript", "enterprise.css":"text/css", "refresh.css":"text/css", "refresh.js":"application/javascript", "operations.js":"application/javascript", "analytics.js":"application/javascript", "world-map-data.js":"application/javascript", "analytics.css":"text/css", "campaigns.css":"text/css", "qa-lab.js":"application/javascript", "qa-observability.js":"application/javascript", "qa-observability.css":"text/css", "qa-monitor.js":"application/javascript", "qa-monitor.css":"text/css", "website-portfolio.js":"application/javascript", "website-portfolio.css":"text/css", "analytics-sync.js":"application/javascript", "analytics-warehouse.js":"application/javascript", "hero-city.jpg":"image/jpeg", "growth-studio.jpg":"image/jpeg"}
+        media = {"style.css": "text/css", "app.js": "application/javascript", "marketing.css":"text/css", "auth.js":"application/javascript", "portal.js":"application/javascript", "marketing.js":"application/javascript", "enterprise.js":"application/javascript", "enterprise.css":"text/css", "refresh.css":"text/css", "refresh.js":"application/javascript", "operations.js":"application/javascript", "analytics.js":"application/javascript", "world-map-data.js":"application/javascript", "analytics.css":"text/css", "campaigns.css":"text/css", "qa-lab.js":"application/javascript", "qa-observability.js":"application/javascript", "qa-observability.css":"text/css", "qa-monitor.js":"application/javascript", "qa-monitor.css":"text/css", "website-portfolio.js":"application/javascript", "website-portfolio.css":"text/css", "analytics-sync.js":"application/javascript", "analytics-warehouse.js":"application/javascript", "browser-journeys.js":"application/javascript", "hero-city.jpg":"image/jpeg", "growth-studio.jpg":"image/jpeg"}
         if filename not in media:
             raise HTTPException(404, "File not found")
         if media[filename] == "image/jpeg":
@@ -558,6 +561,7 @@ def create_app(db_path: Path | str | None = None):
     install_website_monitor(app,db,log,require_user)
     install_website_portfolio(app,db,log,require_user,now)
     install_warehouse(app,db,log,require_user,now)
+    install_journeys(app,db,log,require_user)
     install_social(app,db,log,require_user,now)
     return app
 

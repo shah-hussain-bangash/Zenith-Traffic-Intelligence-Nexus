@@ -1,0 +1,114 @@
+import json
+import os
+import tempfile
+import time
+import threading
+import unittest
+from pathlib import Path
+from unittest.mock import patch, MagicMock
+from fastapi.testclient import TestClient
+from ztin.app import create_app
+from ztin import browser_journeys as j
+
+class JourneyTests(unittest.TestCase):
+    def setUp(self):
+        d=tempfile.TemporaryDirectory();self.addCleanup(d.cleanup)
+        self.path=Path(d.name)/"journeys.db"
+        self.app=create_app(self.path)
+        self.c=TestClient(self.app,base_url="http://127.0.0.1:8001")
+        self.other=TestClient(self.app,base_url="http://127.0.0.1:8001")
+        for i,c in enumerate((self.c,self.other)):
+            self.addCleanup(c.close)
+            self.assertEqual(c.post("/api/auth/signup",json={"name":"QA","email":f"journey{i}@example.org","password":"test-password-123"}).status_code,201)
+        self.a=self.site(self.c,"one.example.org");self.b=self.site(self.c,"two.example.org");self.d=self.site(self.c,"three.example.org")
+        self.bad=self.site(self.c,"production.example.org");self.foreign=self.site(self.other,"foreign.example.org")
+        e=patch.dict(os.environ,{"ZTIN_BROWSER_JOURNEYS":"1","ZTIN_QA_BROWSER_SNAPSHOT":"1",
+          "ZTIN_QA_ALLOWED_HOSTS":"one.example.org,two.example.org,three.example.org,production.example.org,foreign.example.org",
+          "ZTIN_QA_STAGING_HOSTS":"one.example.org,two.example.org,three.example.org,foreign.example.org"});e.start();self.addCleanup(e.stop)
+        clk=patch("ztin.browser_journeys.time.time",return_value=int(time.time()));self.clock=clk.start();self.addCleanup(clk.stop)
+        self.run_original=j.run_journey
+        mock=patch("ztin.browser_journeys.run_journey",return_value=("passed",15,[{"path":"/","state":"passed","checks":{"headings":True}}]));self.run=mock.start();self.addCleanup(mock.stop)
+    def site(self,c,host):
+        r=c.post("/api/sites",json={"name":host,"url":"https://"+host});self.assertEqual(r.status_code,201);return r.json()["id"]
+    def create(self,ids,**kw):
+        return self.c.post("/api/browser-journeys/plans",json={"site_ids":ids,"steps":[{"path":"/","min_headings":1},{"path":"/about","min_headings":1}],"viewport":"mobile","interval_minutes":120,"attempts":2,"authorized":True,**kw})
+    def data(self,c=None):
+        r=(c or self.c).get("/api/browser-journeys");self.assertEqual(r.status_code,200,r.text);return r.json()
+    def tick(self):return self.app.state.journey_tick()
+    def test_authorization_scope_validation(self):
+        self.assertEqual(self.create([self.a],authorized=False).status_code,403)
+        self.assertEqual(self.create([self.a,self.bad]).status_code,409)
+        self.assertEqual(self.create([self.a,self.foreign]).status_code,404)
+        self.assertEqual(self.create([self.a,self.a]).status_code,422)
+        for path in ("//example.net","/../","/%2e%2e","/logout","/wp-admin","/foo?event=x","https://example.net/","/a#b"):
+            self.assertEqual(self.create([self.a],steps=[{"path":path,"min_headings":1}]).status_code,422,path)
+        self.assertEqual(self.create([self.a],interval_minutes=2).status_code,422)
+        self.assertEqual(self.data()["plans"],[])
+        self.assertEqual(self.c.get("/browser-journeys").status_code,200)
+        self.assertEqual(self.c.get("/static/browser-journeys.js").status_code,200)
+        self.assertEqual(self.c.get("/api/browser-journeys",headers={"Origin":"https://other.example.org"}).status_code,403)
+        with TestClient(self.app,base_url="http://127.0.0.1:8001") as guest:self.assertEqual(guest.get("/browser-journeys").status_code,401)
+    def test_schedule_controls_and_restart(self):
+        r=self.create([self.a]);self.assertEqual(r.status_code,201,r.text);pid=r.json()["plan_ids"][0]
+        self.assertEqual(self.other.post(f"/api/browser-journeys/plans/{pid}/control",json={"action":"stop"}).status_code,404)
+        self.assertTrue(self.tick());self.assertFalse(self.tick())
+        self.assertEqual(self.data()["runs"][0]["state"],"passed")
+        self.assertEqual(self.data(self.other)["runs"],[])
+        self.assertEqual(self.c.post(f"/api/browser-journeys/plans/{pid}/control",json={"action":"pause"}).status_code,200)
+        self.clock.return_value+=7200;self.app=create_app(self.path);self.assertFalse(self.tick())
+        self.assertEqual(self.c.post(f"/api/browser-journeys/plans/{pid}/control",json={"action":"resume"}).status_code,200)
+        self.assertTrue(self.tick());self.assertEqual(self.data()["plans"][0]["state"],"completed")
+        self.assertFalse(self.tick())
+        self.assertIn("attachment",self.c.get("/api/browser-journeys/export").headers["Content-Disposition"])
+    def test_parallel_claims_and_limit(self):
+        self.assertEqual(self.create([self.a,self.b,self.d],attempts=1).status_code,201)
+        entered=threading.Barrier(3);release=threading.Event();results=[]
+        def run(*a):entered.wait(timeout=5);release.wait(timeout=5);return "passed",10,[]
+        self.run.side_effect=run
+        threads=[threading.Thread(target=lambda:results.append(self.tick())) for _ in range(2)]
+        for t in threads:t.start()
+        try:
+            entered.wait(timeout=5)
+            self.assertEqual(sum(r["state"]=="running" for r in self.data()["runs"]),2)
+            self.assertFalse(self.tick())
+        finally:
+            release.set()
+            for t in threads:t.join(6)
+        self.assertEqual(results,[True,True])
+        self.run.side_effect=None
+        self.assertTrue(self.tick());self.assertEqual(len(self.data()["runs"]),3)
+    def test_revoked_allowlist_and_disabled_worker(self):
+        self.assertEqual(self.create([self.a]).status_code,201)
+        with patch.dict(os.environ,{"ZTIN_QA_STAGING_HOSTS":""}):
+            self.assertFalse(self.tick());self.assertEqual(self.data()["plans"][0]["state"],"blocked")
+        with patch.dict(os.environ,{"ZTIN_BROWSER_JOURNEYS":"0"}):
+            self.assertEqual(self.create([self.b]).status_code,503)
+        self.run.assert_not_called()
+    def test_inert_render_configuration(self):
+        from ztin.browser_snapshot import inert_document
+        raw='<h1>Example</h1><script>fetch("https://tracker.invalid")</script><img src="https://tracker.invalid/pixel" onload="alert(1)"><a href="https://tracker.invalid">Link</a>'
+        document,headings,links,blocks=inert_document(raw)
+        self.assertEqual(headings,1);self.assertEqual(links,1)
+        self.assertNotIn("tracker.invalid",document);self.assertNotIn("<script>",document);self.assertNotIn("onload",document)
+        # Exercise the real journey orchestration with fake Playwright and HTTP; inspect browser options.
+        pw=MagicMock();browser=pw.chromium.launch.return_value;ctx=browser.new_context.return_value;page=ctx.new_page.return_value
+        page.evaluate.side_effect=[{"height":800,"width":390,"viewport":390},True,{"height":800,"width":390,"viewport":390},True]
+        manager=MagicMock();manager.__enter__.return_value=pw
+        with patch("playwright.sync_api.sync_playwright",return_value=manager),patch("ztin.browser_journeys.fetch_page",return_value=({"state":"sampled","http_status":200},raw)):
+            original=self.run_original
+            result,_,evidence=original("https://one.example.org","mobile",[{"path":"/","min_headings":1,"scroll":True},{"path":"/about","min_headings":1,"scroll":True}])
+        self.assertEqual(result,"passed");self.assertEqual(len(evidence),2)
+        self.assertTrue(pw.chromium.launch.call_args.kwargs["chromium_sandbox"])
+        self.assertTrue(browser.new_context.call_args.kwargs["offline"])
+        self.assertFalse(browser.new_context.call_args.kwargs["java_script_enabled"])
+        ctx.route.assert_called_once()
+        for call in page.set_content.call_args_list:self.assertNotIn("tracker.invalid",call.args[0])
+    def test_identified_pinned_fetch_and_no_redirect(self):
+        conn=MagicMock();response=conn.getresponse.return_value;response.status=302
+        with patch("ztin.browser_journeys.qa.public_address",return_value="93.184.216.34"),patch("ztin.browser_journeys.http.client.HTTPSConnection",return_value=conn):
+            evidence,body=j.fetch_page("https://one.example.org","/about")
+            self.assertEqual(evidence["state"],"redirect");self.assertIsNone(body)
+            conn.request.assert_called_once();self.assertEqual(conn.request.call_args.args,("GET","/about"))
+            headers=conn.request.call_args.kwargs["headers"];self.assertEqual(headers["X-ZTIN-Synthetic-QA"],"1");self.assertNotIn("Cookie",headers)
+        with patch("ztin.browser_journeys.qa.public_address",side_effect=ValueError),patch("ztin.browser_journeys.http.client.HTTPSConnection") as no_conn:
+            self.assertIsNone(j.fetch_page("https://one.example.org","/")[1]);no_conn.assert_not_called()
