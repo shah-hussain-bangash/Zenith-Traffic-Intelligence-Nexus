@@ -4,6 +4,7 @@ import os
 import re
 import json
 import time
+import threading
 from datetime import date, timedelta
 from urllib.parse import urlsplit
 from contextlib import suppress
@@ -160,6 +161,15 @@ def install(app,db,site,log,require_user,now):
         return True
 
     manual_google_inflight=set()
+    inflight_lock=threading.Lock()
+    def acquire(key):
+        with inflight_lock:
+            if key in manual_google_inflight:return False
+            manual_google_inflight.add(key)
+            return True
+    def release(key):
+        with inflight_lock:manual_google_inflight.discard(key)
+
 
     @app.post("/api/sync/google-pull")
     async def stored_google_pull(item:StoredGooglePull,user_id:int=Depends(require_user)):
@@ -174,9 +184,8 @@ def install(app,db,site,log,require_user,now):
         if not configured(source,item.provider):
             raise HTTPException(503,"Operator must configure per-website Google credentials first")
         key=(item.site_id,item.provider)
-        if key in manual_google_inflight:
+        if not acquire(key):
             raise HTTPException(409,"A Google report is already running for this website and provider")
-        manual_google_inflight.add(key)
         try:
             def pull():
                 with httpx.Client(timeout=20,follow_redirects=False,trust_env=False) as client:
@@ -197,7 +206,7 @@ def install(app,db,site,log,require_user,now):
                 log(c,user_id,"sync.manual",f"{item.provider}: {added} observations")
             return {"provider":item.provider,"start":str(start),"end":str(end),"imported":added,"duplicates":len(rows)-added,"returned":len(rows)}
         finally:
-            manual_google_inflight.discard(key)
+            release(key)
 
     @app.get("/api/sync/advanced/{site_id}")
     async def advanced_latest(site_id:int,user_id:int=Depends(require_user)):
@@ -219,8 +228,7 @@ def install(app,db,site,log,require_user,now):
             source=credential_source(c,item.site_id,"GA4")
         if not configured(source,"GA4"):raise HTTPException(503,"Configure Google credentials for this website first")
         key=(item.site_id,"GA4")
-        if key in manual_google_inflight:raise HTTPException(409,"A GA4 report is already running")
-        manual_google_inflight.add(key)
+        if not acquire(key):raise HTTPException(409,"A GA4 report is already running")
         try:
             def pull():
                 with httpx.Client(timeout=25,follow_redirects=False,trust_env=False) as client:
@@ -237,7 +245,7 @@ def install(app,db,site,log,require_user,now):
                 log(c,user_id,"analytics.advanced","GA4 performance snapshot retrieved")
             return {"report":report,"created":created}
         finally:
-            manual_google_inflight.discard(key)
+            release(key)
 
     @app.post("/api/sync/seo")
     async def seo_pull(item:AdvancedInput,user_id:int=Depends(require_user)):
@@ -251,8 +259,7 @@ def install(app,db,site,log,require_user,now):
             source=credential_source(c,item.site_id,"Search Console")
         if not configured(source,"Search Console"):raise HTTPException(503,"Configure Search Console credentials for this website first")
         key=(item.site_id,"Search Console")
-        if key in manual_google_inflight:raise HTTPException(409,"A Search Console report is already running")
-        manual_google_inflight.add(key)
+        if not acquire(key):raise HTTPException(409,"A Search Console report is already running")
         try:
             def pull():
                 with httpx.Client(timeout=20,follow_redirects=False,trust_env=False) as client:
@@ -267,7 +274,7 @@ def install(app,db,site,log,require_user,now):
                 c.execute("INSERT INTO portfolio_search_reports(site_id,start,end,property,totals,created) VALUES(?,?,?,?,?,?) ON CONFLICT(site_id,start,end) DO UPDATE SET property=excluded.property,totals=excluded.totals,created=excluded.created",(item.site_id,str(item.start),str(item.end),profile.get('search_property',''),json.dumps(report.get('totals')),created))
                 log(c,user_id,"analytics.seo","Search Console SEO report retrieved")
             return {"report":report,"retrieved":created}
-        finally:manual_google_inflight.discard(key)
+        finally:release(key)
 
     realtime_last={}
 
@@ -282,13 +289,12 @@ def install(app,db,site,log,require_user,now):
             source=credential_source(c,item.site_id,"GA4")
         if not configured(source,"GA4"):raise HTTPException(503,"Configure Google credentials for this website first")
         key=(item.site_id,"GA4")
-        if key in manual_google_inflight:raise HTTPException(409,"A GA4 report is already running")
         stamp=time.monotonic()
         for old,when in list(realtime_last.items()):
             if stamp-when>=60:realtime_last.pop(old,None)
         if item.site_id in realtime_last:raise HTTPException(429,"Wait one minute between realtime report requests")
+        if not acquire(key):raise HTTPException(409,"A GA4 report is already running")
         realtime_last[item.site_id]=stamp
-        manual_google_inflight.add(key)
         try:
             def pull():
                 with httpx.Client(timeout=20,follow_redirects=False,trust_env=False) as client:
@@ -303,7 +309,7 @@ def install(app,db,site,log,require_user,now):
                     raise HTTPException(409,"Website configuration changed; retry after checking settings")
                 log(c,user_id,"analytics.realtime","Property-wide GA4 realtime report retrieved")
             return {"report":report,"started":started,"retrieved":now()}
-        finally:manual_google_inflight.discard(key)
+        finally:release(key)
 
     @app.get("/api/sync/google-status/{site_id}")
     async def google_status(site_id:int,user_id:int=Depends(require_user)):
@@ -326,7 +332,10 @@ def install(app,db,site,log,require_user,now):
         if not item.authorized or item.provider not in PROVIDERS or (item.provider=="Similarweb" and item.interval_hours<672):
             raise HTTPException(422,"Authorize provider use; Similarweb requires a 28-day or longer interval")
         with db() as c:
+            c.execute("BEGIN IMMEDIATE")
             if site(c,item.site_id,user_id)["demo"]:raise HTTPException(409,"Demo site cannot sync")
+            if c.execute("SELECT 1 FROM portfolio_sync_jobs WHERE site_id=? AND provider=? AND state='scheduled' AND expires>?",(item.site_id,item.provider,int(time.time()))).fetchone():
+                raise HTTPException(409,"Stop the portfolio report plan before enabling a legacy schedule")
             if not configured(credential_source(c,item.site_id,item.provider),item.provider):raise HTTPException(503,"Operator must configure direct or explicitly shared provider secrets first")
             c.execute("INSERT INTO sync_jobs(site_id,provider,interval_hours,next_run) VALUES(?,?,?,?) ON CONFLICT(site_id,provider) DO UPDATE SET interval_hours=excluded.interval_hours,enabled=1,next_run=excluded.next_run",(item.site_id,item.provider,item.interval_hours,int(time.time())))
             log(c,user_id,"sync.scheduled",item.provider)
@@ -339,15 +348,21 @@ def install(app,db,site,log,require_user,now):
             log(c,user_id,"sync.disabled",str(job_id))
         return {"disabled":True}
 
+    from . import portfolio_sync
+    rich_tick=portfolio_sync.install(app,db,log,require_user,now,configured,credential_source,lambda *args:credential(*args),acquire,release)
+
     async def loop():
         while True:
             try:
-                for _ in range(8):
-                    if not await run_in_threadpool(process_one):break
+                if portfolio_sync.enabled():
+                    await run_in_threadpool(rich_tick)
+                if os.getenv("ZTIN_SYNC_WORKER")=="1":
+                    for _ in range(8):
+                        if not await run_in_threadpool(process_one):break
             except Exception:pass
             await asyncio.sleep(60)
     async def startup():
-        if os.getenv("ZTIN_SYNC_WORKER")=="1":app.state.sync_task=asyncio.create_task(loop())
+        if os.getenv("ZTIN_SYNC_WORKER")=="1" or portfolio_sync.enabled():app.state.sync_task=asyncio.create_task(loop())
     async def shutdown():
         task=getattr(app.state,"sync_task",None)
         if task:

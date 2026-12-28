@@ -135,7 +135,9 @@ def provider_state(c, s, provider, job):
                 continue
     state = ("missing_reference" if not ref else "credentials_missing" if not configured
              else "saved_report" if last_report else "configured_unverified")
+    rich = c.execute("SELECT state,last_status,next_run,cycles_done,max_cycles FROM portfolio_sync_jobs WHERE site_id=? AND provider=? ORDER BY id DESC LIMIT 1",(s["id"],provider)).fetchone()
     return {"reference": ref, "credentials_configured": configured, "state": state,
+            "portfolio_sync":dict(rich) if rich else None,
             "last_matching_report": last_report, "sync": {k: job[k] for k in ("enabled", "last_status", "last_run")} if job else None}
 
 
@@ -162,6 +164,9 @@ def classify(s, check, plan, providers, stamp):
     for name, provider in providers.items():
         if provider["state"] in ("missing_reference", "credentials_missing", "configured_unverified"):
             alerts.append(("setup", name + ": " + provider["state"].replace("_", " ")))
+        rich = provider["portfolio_sync"]
+        if rich and rich["last_status"] in ("configuration_changed","access_denied","quota","temporary_error","interrupted"):
+            alerts.append(("attention", name + ": portfolio sync " + rich["last_status"].replace("_"," ")))
         sync_job = provider["sync"]
         if sync_job and sync_job["last_run"] and not sync_job["last_status"].startswith(("success:", "pending")):
             alerts.append(("attention", name + ": last saved sync did not succeed"))

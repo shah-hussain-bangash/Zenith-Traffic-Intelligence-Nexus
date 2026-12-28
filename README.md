@@ -112,3 +112,7 @@ The authenticated local `/qa-monitor` dashboard supports authorized, finite HTTP
 ### Enterprise website portfolio management (Phase 3.6)
 
 Open the authenticated local [website portfolio](http://127.0.0.1:8001/website-portfolio) from the portal or monitoring navigation. Preview and confirm CSV imports of up to 500 sites, preserve existing records, classify by project/category/client, filter a paginated issue-prioritized directory, and export account-scoped inventory or per-site JSON reports. Monitoring samples, saved provider report evidence and credential configuration remain distinct. Registration never starts probes, grants Google permissions or sends analytics. See [local setup](ztin-mvp/SETUP-LOCAL.md).
+
+### Enterprise multi-website analytics synchronization (Phase 3.7)
+
+The authenticated local `/analytics-sync` dashboard creates explicit finite read-only GA4 and Search Console snapshot plans for selected registered websites, writes validated matching reports into the existing portfolio intelligence tables, and shows freshness, bounded retry status and exportable attempt history. The new worker is disabled by default; enable `ZTIN_PORTFOLIO_SYNC=1` only after configuring authorized per-site Google credentials and references. No visits, analytics writes, or QA-property reads are driven by these plans. See the [local setup](ztin-mvp/SETUP-LOCAL.md).
