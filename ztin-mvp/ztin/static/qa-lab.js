@@ -84,10 +84,13 @@
   });
   sessionHistory().then(()=>{if(sessionEnabled)sessionStatus.textContent="Ready for a local synthetic diagnostic.";}).catch(error=>{sessionStatus.textContent=error.message;});
   const scheduleConsent=el("scheduleConsent"),scheduleStart=el("scheduleStart"),scheduleStatus=el("scheduleStatus");
-  let scheduleEnabled=false,scheduleBusy=false,hasActive=false,refreshBusy=false;
+  let scheduleEnabled=false,scheduleBusy=false,hasActive=false,refreshBusy=false,telemetry=null;
+  const telemetryConsent=el("telemetryConsent");
   function scheduleControls(){
     scheduleConsent.disabled=!scheduleEnabled||scheduleBusy||hasActive;
     scheduleStart.disabled=scheduleConsent.disabled||!scheduleConsent.checked;
+    telemetryConsent.disabled=scheduleConsent.disabled||!telemetry?.enabled;
+    if(telemetryConsent.disabled&&!scheduleBusy)telemetryConsent.checked=false;
   }
   scheduleConsent.addEventListener("change",scheduleControls);
   async function refreshSchedules(){
@@ -96,6 +99,10 @@
     try{
       const value=await request("/api/browser-qa/schedules");
       scheduleEnabled=value.enabled;
+      const previous=telemetry;
+      telemetry=value.telemetry;
+      if(previous&&(previous.property_id!==telemetry?.property_id||previous.measurement_id!==telemetry?.measurement_id))telemetryConsent.checked=false;
+      el("telemetryDestination").textContent=telemetry?.enabled?"Optional QA summary → Property "+telemetry.property_id+" / "+telemetry.measurement_id:"Optional QA summary not configured. Local schedules are still available.";
       el("scheduleInterval").min=value.min_interval_minutes;
       el("scheduleCooldown").textContent=value.min_interval_minutes+"-minute";
       hasActive=value.schedules.some(item=>["scheduled","paused"].includes(item.state));
@@ -113,6 +120,11 @@
         timing.textContent="Every "+Math.max(item.interval_minutes,value.min_interval_minutes)+" min · Expires "+new Date(item.expires*1000).toLocaleString()+
           (item.state==="scheduled"?" · Earliest next "+new Date(item.next_run*1000).toLocaleString():"");
         card.append(heading,summary,timing);
+        if(item.telemetry_state){
+          const status=document.createElement("p");
+          status.textContent="QA summary: "+item.telemetry_state.replaceAll("_"," ")+(item.telemetry_state==="http_accepted"?" (HTTP accepted; confirm event separately in GA4)":"");
+          card.append(status);
+        }
         const actions=item.state==="scheduled"?["pause","stop"]:item.state==="paused"?["resume","stop"]:[];
         actions.forEach(action=>{
           const button=document.createElement("button");button.type="button";button.textContent=action[0].toUpperCase()+action.slice(1);
@@ -142,13 +154,15 @@
   el("scheduleForm").addEventListener("submit",async event=>{
     event.preventDefault();
     if(!scheduleEnabled||scheduleBusy||hasActive||!scheduleConsent.checked)return;
+    const approved=Boolean(telemetry?.enabled&&telemetryConsent.checked);
+    const destination=approved?{report_qa:true,qa_property_id:telemetry.property_id,qa_measurement_id:telemetry.measurement_id}:{};
     scheduleBusy=true;scheduleControls();
     try{
       await request("/api/browser-qa/schedules",{method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({authorized:true,viewport:el("scheduleViewport").value,interval_minutes:Number(el("scheduleInterval").value),max_runs:Number(el("scheduleRuns").value)})});
+        body:JSON.stringify({authorized:true,viewport:el("scheduleViewport").value,interval_minutes:Number(el("scheduleInterval").value),max_runs:Number(el("scheduleRuns").value),...destination})});
       scheduleStatus.textContent="Schedule created. The worker will run the first eligible test.";
     }catch(error){scheduleStatus.textContent=error.message;}
-    finally{scheduleBusy=false;scheduleConsent.checked=false;scheduleControls();await refreshSafe();}
+    finally{scheduleBusy=false;scheduleConsent.checked=false;telemetryConsent.checked=false;scheduleControls();await refreshSafe();}
   });
   refreshSafe();
   setInterval(()=>{if(!document.hidden&&!scheduleBusy)refreshSafe();},15000);

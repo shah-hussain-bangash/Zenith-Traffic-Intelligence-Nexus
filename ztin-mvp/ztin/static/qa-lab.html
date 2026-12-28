@@ -14,7 +14,7 @@
 <h3>Recent sessions</h3><div id="sessionHistory" aria-live="polite"></div>
 <small id="sessionCooldown">One session per five minutes across the local service. Results are QA evidence, not visitors.</small></section>
 <section><h2>Automated browser QA schedules</h2>
-<p>Schedule repeated offline fixture tests for up to 24 hours. No external browsing or analytics events.</p>
+<p>Schedule repeated offline fixture tests for up to 24 hours. The browser never loads external sites or analytics. An optional QA-only schedule summary is sent separately by the service.</p>
 <form id="scheduleForm">
 <div class="schedule-fields">
 <label>Viewport<select id="scheduleViewport"><option value="desktop">Desktop</option><option value="mobile">Mobile</option></select></label>
@@ -22,6 +22,8 @@
 <label>Maximum attempts<input id="scheduleRuns" type="number" min="1" max="12" value="4" required></label>
 </div>
 <label><input type="checkbox" id="scheduleConsent" disabled>I authorize the selected number of local synthetic tests within the next 24 hours.</label>
+<p id="telemetryDestination" role="status">Checking optional GA4 QA telemetry...</p>
+<label><input type="checkbox" id="telemetryConsent" disabled>I confirm this destination is a separate QA-only property and authorize one custom summary of this schedule after completion. No page views or visitor sessions are sent.</label>
 <div class="schedule-actions"><button id="scheduleStart" disabled>Create schedule</button><button type="button" id="scheduleRefresh">Refresh results</button></div>
 </form>
 <p id="scheduleStatus" role="status">Checking scheduler configuration...</p>

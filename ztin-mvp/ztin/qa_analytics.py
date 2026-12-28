@@ -21,6 +21,19 @@ class QAAnalyticsAuthorization(BaseModel):
     mode: Literal["diagnostic", "page_view"] = "diagnostic"
 
 
+def configuration(c, user_id):
+    property_id = os.getenv("ZTIN_QA_GA4_PROPERTY_ID", "")
+    measurement_id = os.getenv("ZTIN_QA_GA4_MEASUREMENT_ID", "")
+    if (os.getenv("ZTIN_QA_GA4_ENABLED") != "1" or
+            os.getenv("ZTIN_QA_GA4_ACCOUNT_ID") != str(user_id) or
+            not re.fullmatch(r"[1-9][0-9]{1,19}", property_id) or
+            not re.fullmatch(r"G-[A-Z0-9]{5,20}", measurement_id)):
+        return {"enabled": False, "reason": "Dedicated QA property is not configured for this account."}
+    if c.execute("SELECT 1 FROM site_profiles WHERE LTRIM(ga4_property,'0')=?", (property_id,)).fetchone():
+        return {"enabled": False, "reason": "Property is registered in the website portfolio. Use a separate QA property."}
+    return {"enabled": True, "property_id": property_id, "measurement_id": measurement_id, "page_view_enabled": os.getenv("ZTIN_QA_GA4_PAGEVIEW_ENABLED") == "1"}
+
+
 def install(app, db, log, require_user):
     with db() as c:
         c.execute("""CREATE TABLE IF NOT EXISTS qa_analytics_attempts(
@@ -32,18 +45,6 @@ def install(app, db, log, require_user):
             raise HTTPException(403, "Local QA lab only")
         if request.headers.get("origin") and request.headers["origin"] != str(request.base_url).rstrip("/"):
             raise HTTPException(403, "Same-origin QA lab only")
-
-    def configuration(c, user_id):
-        property_id = os.getenv("ZTIN_QA_GA4_PROPERTY_ID", "")
-        measurement_id = os.getenv("ZTIN_QA_GA4_MEASUREMENT_ID", "")
-        if (os.getenv("ZTIN_QA_GA4_ENABLED") != "1" or
-                os.getenv("ZTIN_QA_GA4_ACCOUNT_ID") != str(user_id) or
-                not re.fullmatch(r"[1-9][0-9]{1,19}", property_id) or
-                not re.fullmatch(r"G-[A-Z0-9]{5,20}", measurement_id)):
-            return {"enabled": False, "reason": "Dedicated QA property is not configured for this account."}
-        if c.execute("SELECT 1 FROM site_profiles WHERE LTRIM(ga4_property,'0')=?", (property_id,)).fetchone():
-            return {"enabled": False, "reason": "Property is registered in the website portfolio. Use a separate QA property."}
-        return {"enabled": True, "property_id": property_id, "measurement_id": measurement_id, "page_view_enabled": os.getenv("ZTIN_QA_GA4_PAGEVIEW_ENABLED") == "1"}
 
     @app.get("/qa-lab", include_in_schema=False)
     async def qa_lab(request: Request, user_id: int = Depends(require_user)):

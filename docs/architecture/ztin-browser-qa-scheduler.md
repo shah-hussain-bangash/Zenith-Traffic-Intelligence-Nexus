@@ -16,7 +16,7 @@ flowchart TD
     I --> J[Dedicated GA4 test property]
 ```
 
-The scheduled worker never calls the analytics endpoint. The fixture contains trusted fixed HTML and JavaScript, blocks network access, and uses a fresh context. The independent GA4 diagnostic is explicitly initiated by an operator.
+The browser fixture itself never calls an analytics endpoint. Optional schedule-result telemetry is handled by a separate delivery function in the lifecycle worker. The fixture contains trusted fixed HTML and JavaScript, blocks network access, and uses a fresh context. The independent manual GA4 diagnostic is explicitly initiated by an operator.
 
 ## Data and API
 
@@ -35,4 +35,8 @@ SQLite BEGIN IMMEDIATE serializes reservations. Each attempt is recorded before 
 
 ## Acceptance
 
-Automated tests use mocked browser results, controlled time, real SQLite, HTTP authentication checks and the actual background worker lifecycle. Local end-to-end Docker acceptance with a real sandboxed Chromium schedule remains required. This component is not a distributed worker service, production synthetic user generator, audience acquisition engine, or live analytics delivery mechanism.
+Automated tests use mocked browser results, controlled time, real SQLite, HTTP authentication checks and the actual background worker lifecycle. Local end-to-end Docker acceptance with a real sandboxed Chromium schedule remains required. This component is not a distributed worker service, production synthetic user generator, audience acquisition engine, or production analytics delivery mechanism.
+
+## Optional QA telemetry extension
+
+A separate schedule-level consent binds the dedicated QA property and measurement ID. A durable report record is linked to the schedule; only completed schedules with that recorded approval are eligible. The lifecycle worker validates and sends one custom result summary using a fixed Google Measurement Protocol endpoint and a server-only secret. The fixture stays offline. Reports are limited to four attempts per rolling day and five-minute spacing, with 15-minute freshness and no retries on unknown outcomes. The event contains real diagnostic counts and a stable synthetic installation identifier, not a human-session identifier or page view. No production property may be configured. HTTP accepted is distinct from provider receipt.

@@ -10,6 +10,8 @@ from fastapi import Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, StrictBool, Field
 from starlette.concurrency import run_in_threadpool
 
+from . import qa_telemetry
+
 COOLDOWN = 300
 DAY = 86400
 MAX_SCHEDULE_RUNS = 12
@@ -41,6 +43,9 @@ class BrowserSessionRequest(BaseModel):
 class ScheduleRequest(BrowserSessionRequest):
     interval_minutes: int = Field(strict=True, ge=2, le=1440)
     max_runs: int = Field(strict=True, ge=1, le=MAX_SCHEDULE_RUNS)
+    report_qa: StrictBool = False
+    qa_property_id: str | None = Field(default=None,max_length=20)
+    qa_measurement_id: str | None = Field(default=None,max_length=22)
 
 
 class ScheduleAction(BaseModel):
@@ -121,6 +126,7 @@ def install(app, db, log, require_user):
             c.execute("ALTER TABLE browser_qa_sessions ADD COLUMN schedule_id INTEGER REFERENCES browser_qa_schedules(id)")
         c.execute("CREATE INDEX IF NOT EXISTS browser_qa_sessions_owner ON browser_qa_sessions(account_id,id)")
         c.execute("CREATE INDEX IF NOT EXISTS browser_qa_sessions_schedule ON browser_qa_sessions(schedule_id,id)")
+        qa_telemetry.install_tables(c)
 
     def view(row):
         return {**dict(row), "checks": json.loads(row["checks"])}
@@ -193,11 +199,12 @@ def install(app, db, log, require_user):
                 SUM(CASE WHEN s.state='passed' THEN 1 ELSE 0 END) passed,
                 SUM(CASE WHEN s.state NOT IN ('passed','running') THEN 1 ELSE 0 END) failed,
                 SUM(CASE WHEN s.state='running' THEN 1 ELSE 0 END) running,
-                AVG(s.elapsed_ms) average_ms FROM browser_qa_schedules j
+                AVG(s.elapsed_ms) average_ms, r.state telemetry_state FROM browser_qa_schedules j
                 LEFT JOIN browser_qa_sessions s ON s.schedule_id=j.id
+                LEFT JOIN browser_qa_reports r ON r.schedule_id=j.id
                 WHERE j.account_id=? GROUP BY j.id ORDER BY j.id DESC LIMIT 20""",(user_id,)).fetchall()
             return {"enabled":scheduler_enabled(),"max_runs":MAX_SCHEDULE_RUNS,
-                    "daily_service_limit":MAX_DAILY_SCHEDULED,"min_interval_minutes":cooldown_seconds() // 60,"schedules":[dict(row) for row in rows]}
+                    "daily_service_limit":MAX_DAILY_SCHEDULED,"min_interval_minutes":cooldown_seconds() // 60,"telemetry":qa_telemetry.telemetry_config(c,user_id),"schedules":[dict(row) for row in rows]}
 
     @app.post("/api/browser-qa/schedules", status_code=201)
     async def browser_qa_schedule_create(item: ScheduleRequest, request: Request, user_id: int = Depends(require_user)):
@@ -218,8 +225,19 @@ def install(app, db, log, require_user):
             refresh_schedules(c,stamp)
             if c.execute("SELECT 1 FROM browser_qa_schedules WHERE account_id=? AND state IN ('scheduled','paused')",(user_id,)).fetchone():
                 raise HTTPException(409,"Only one active or paused schedule per account")
+            if item.report_qa:
+                config=qa_telemetry.telemetry_config(c,user_id)
+                if not config["enabled"]:
+                    raise HTTPException(403,"Dedicated QA telemetry not configured for this account")
+                if (item.qa_property_id,item.qa_measurement_id)!=(config["property_id"],config["measurement_id"]):
+                    raise HTTPException(409,"Review the current QA-only destination")
+            elif item.qa_property_id is not None or item.qa_measurement_id is not None:
+                raise HTTPException(422,"Telemetry destination requires explicit authorization")
             schedule_id=c.execute("""INSERT INTO browser_qa_schedules(account_id,viewport,interval_minutes,max_runs,created,expires,next_run,state)
                 VALUES(?,?,?,?,?,?,?,'scheduled')""",(user_id,item.viewport,item.interval_minutes,item.max_runs,stamp,stamp+DAY,stamp)).lastrowid
+            if item.report_qa:
+                c.execute("INSERT INTO browser_qa_reports(schedule_id,property_id,measurement_id) VALUES(?,?,?)",
+                          (schedule_id,item.qa_property_id,item.qa_measurement_id))
             log(c,user_id,"qa.browser_schedule_created",str(schedule_id))
             return dict(c.execute("SELECT * FROM browser_qa_schedules WHERE id=?",(schedule_id,)).fetchone())
 
@@ -272,6 +290,7 @@ def install(app, db, log, require_user):
         while not stop.is_set():
             try:
                 await run_in_threadpool(tick)
+                await run_in_threadpool(qa_telemetry.tick,db,log)
             except Exception:
                 logging.getLogger(__name__).exception("Browser QA scheduler tick failed")
             try:
@@ -293,3 +312,4 @@ def install(app, db, log, require_user):
     app.state.browser_qa_startup=startup
     app.state.browser_qa_shutdown=shutdown
     app.state.browser_qa_tick=tick
+    app.state.browser_qa_telemetry_tick=lambda: qa_telemetry.tick(db,log)
