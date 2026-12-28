@@ -134,3 +134,7 @@ Phase 3.9 is paused while this opt-in QA module extends the local browser engine
 - Multi-website plans for explicitly allowlisted, operator-owned staging HTTPS roots; up to three distinct public read-only paths, desktop/mobile viewport, heading and outline scroll assertions.
 - Finite durable schedules, pause/resume/stop, two parallel worker slots, shared daily and per-host budgets, interrupted-run recovery and account-scoped JSON execution evidence.
 - Identified bounded HTTP samples, TLS verification and public-IP pinning; sanitized local outline rendering in offline Chromium, no remote scripts, tracking calls, forms or audience delivery. Synthetic diagnostics are deliberately separate from production analytics.
+
+### Browser Simulation V2.1 — runtime assurance and execution evidence
+
+The existing [browser journeys dashboard](http://127.0.0.1:8001/browser-journeys) now offers an explicitly authorized, fixed two-document offline self-test using the same sandboxed journey runner. No staging hostname or external traffic is needed. It records durable account-scoped evidence, shares the two journey slots, and provides bounded cooldown and daily limits. Staging and local results expose step/render latency, outline dimensions and failure stages without raw HTML, exceptions or analytics writes. See [setup](ztin-mvp/SETUP-LOCAL.md).

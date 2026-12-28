@@ -71,6 +71,7 @@ class JourneyTests(unittest.TestCase):
             entered.wait(timeout=5)
             self.assertEqual(sum(r["state"]=="running" for r in self.data()["runs"]),2)
             self.assertFalse(self.tick())
+            self.assertEqual(self.c.post("/api/browser-journeys/selftest",json={"authorized":True,"viewport":"desktop"}).status_code,429)
         finally:
             release.set()
             for t in threads:t.join(6)
@@ -112,3 +113,41 @@ class JourneyTests(unittest.TestCase):
             headers=conn.request.call_args.kwargs["headers"];self.assertEqual(headers["X-ZTIN-Synthetic-QA"],"1");self.assertNotIn("Cookie",headers)
         with patch("ztin.browser_journeys.qa.public_address",side_effect=ValueError),patch("ztin.browser_journeys.http.client.HTTPSConnection") as no_conn:
             self.assertIsNone(j.fetch_page("https://one.example.org","/")[1]);no_conn.assert_not_called()
+
+    def test_selftest_authorization_budget_and_scope(self):
+        url="/api/browser-journeys/selftest"
+        self.assertEqual(self.c.post(url,json={"authorized":False,"viewport":"desktop"}).status_code,403)
+        self.assertEqual(self.c.post(url,json={"authorized":True,"viewport":"desktop","url":"https://one.example.org"}).status_code,422)
+        self.run.assert_not_called()
+        with patch.dict(os.environ,{"ZTIN_QA_STAGING_HOSTS":""}),patch.object(j,"SELFTEST_DAILY_LIMIT",2):
+            r=self.c.post(url,json={"authorized":True,"viewport":"mobile"})
+            self.assertEqual(r.status_code,201,r.text)
+            self.run.assert_called_once_with(None,"mobile",j.SELFTEST_STEPS)
+            self.assertEqual(r.json()["state"],"passed")
+            self.assertEqual(self.data()["selftests"][0]["id"],r.json()["id"])
+            self.assertEqual(self.data(self.other)["selftests"],[])
+            self.assertEqual(self.other.post(url,json={"authorized":True,"viewport":"desktop"}).status_code,429)
+            self.clock.return_value+=121
+            self.assertEqual(self.c.post(url,json={"authorized":True,"viewport":"desktop"}).status_code,201)
+            self.clock.return_value+=121
+            self.assertEqual(self.c.post(url,json={"authorized":True,"viewport":"desktop"}).status_code,429)
+            self.assertEqual(len(self.c.get("/api/browser-journeys/export").json()["selftests"]),2)
+
+    def test_selftest_real_pipeline_inert_and_failure_stage(self):
+        pw=MagicMock();browser=pw.chromium.launch.return_value;ctx=browser.new_context.return_value;page=ctx.new_page.return_value
+        manager=MagicMock();manager.__enter__.return_value=pw
+        page.evaluate.side_effect=[{"height":800,"width":390,"viewport":390},True,{"height":2000,"width":390,"viewport":390},True]
+        with patch("playwright.sync_api.sync_playwright",return_value=manager),patch("ztin.browser_journeys.fetch_page") as network:
+            result,_,evidence=self.run_original(None,"mobile",j.SELFTEST_STEPS)
+            self.assertEqual(result,"passed");self.assertEqual(len(evidence),2)
+            self.assertTrue(all(r["source"]=="fixed_local_fixture" and r["render_ms"]>=0 and r["checks"]["scroll"] for r in evidence))
+            self.assertEqual(evidence[1]["outline_height"],2000)
+            network.assert_not_called()
+            page.set_content.side_effect=RuntimeError("private internal exception")
+            result,_,evidence=self.run_original(None,"mobile",j.SELFTEST_STEPS)
+            self.assertEqual(result,"browser_render_error");self.assertEqual(evidence[0]["failure_stage"],"render")
+            self.assertNotIn("private internal exception",json.dumps(evidence))
+            network.assert_not_called()
+            pw.chromium.launch.side_effect=RuntimeError("private path")
+            result,_,evidence=self.run_original(None,"mobile",j.SELFTEST_STEPS)
+            self.assertEqual(result,"browser_launch_error");self.assertEqual(evidence,[])
