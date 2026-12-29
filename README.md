@@ -151,3 +151,7 @@ The local QA lab supports named, finite offline campaigns, with a server-side ca
 ## V4.1 — Dual-engine campaign workspace (organic growth pilots)
 
 Open `/organic-pilots` from Campaign management. Register a real website and import an observed GA4 or Search Console baseline using the existing portal. Create an authorized pilot, review its five free organic-growth tasks, and record completion evidence after actual editorial work. Later imported observations are compared only with a non-overlapping period of equal duration for the same metric. GA4 sessions are all-channel; imported reports are not independently verified and a delta does not establish causation. The page never sends visits, publishes content, changes browser limits or calls analytics providers. Existing Browser QA and staging journeys remain separate. Run `python -m unittest discover -s tests -p test_organic_pilot.py -v` from `ztin-mvp` for the targeted regressions.
+
+### V4.5 Organic growth command center
+
+Portfolio-wide exact historical GA4 and Search Console comparisons, evidence coverage, measured click decline priorities, editorial workload and search/filter/pagination. Open `/growth-command`; see `ztin-mvp/SETUP-LOCAL.md`. Read-only archived observations; no automated visitor generation or analytics inflation.
