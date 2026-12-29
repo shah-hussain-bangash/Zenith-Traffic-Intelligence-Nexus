@@ -20,7 +20,7 @@ function readiness(){
  for(const m of baseline)preview.append(node("p",m.source+" · "+m.metric+": "+metricText(m)+" · Reference: "+m.evidence));
 }
 function render(d,preferred){
- sites=d.sites;fillSites("site",preferred);fillSites("baseline-site",preferred);readiness();
+ sites=d.sites;fillSites("site",preferred);fillSites("baseline-site",preferred);fillSites("seo-site",preferred);$("seo-load").disabled=!sites.length;clearSeo();readiness();
  $("note").textContent=d.measurement_note;
  $("pilots").replaceChildren();
  if(!d.pilots.length)$("pilots").append(node("p","No pilots yet. Register a website and import observed analytics to begin."));
@@ -61,4 +61,35 @@ $("baseline-form").addEventListener("submit",e=>{
 });
 $("refresh").addEventListener("click",()=>refresh());
 $("create").addEventListener("submit",async e=>{e.preventDefault();if(busy)return;busy=true;$("submit").disabled=true;try{await req("/api/organic-pilots",{site_id:Number($("site").value),name:$("name").value,authorized:$("authorized").checked});$("authorized").checked=false;$("name").value="";status("Pilot created. Review the task list.");}catch(err){status(err.message);}finally{busy=false;await refresh();}});
+
+let seoGeneration=0;
+function clearSeo(){
+ seoGeneration++;$("seo-results").replaceChildren();$("seo-status").textContent="";
+ $("seo-load").disabled=!sites.length;
+}
+$("seo-site").addEventListener("change",clearSeo);
+$("seo-load").addEventListener("click",async()=>{
+ const id=Number($("seo-site").value);if(!id)return;
+ const generation=++seoGeneration,button=$("seo-load");
+ button.disabled=true;$("seo-results").replaceChildren();$("seo-status").textContent="Reading saved evidence…";
+ try{
+  const d=await req("/api/organic-pilots/seo/"+id);
+  if(generation!==seoGeneration)return;
+  const messages={setup_required:"Configure the matching Search Console property first.",no_report:"No saved Search Console report. Retrieve a final search report or schedule synchronization.",detail_unavailable:"The latest report has no saved query/page detail. Retrieve a fresh report."};
+  if(d.state!=="ready"){$("seo-status").textContent=messages[d.state]??"No evidence available.";return;}
+  const report=d.report,results=$("seo-results");
+  $("seo-status").textContent=d.opportunities.length+" review opportunities · "+report.start+" to "+report.end;
+  results.append(node("p","Property "+report.property+" · retrieved "+report.retrieved),node("p",d.note));
+  if(report.totals)results.append(node("p","Property clicks: "+report.totals.clicks+" · impressions: "+report.totals.impressions+" · CTR: "+(report.totals.ctr===null?"Unavailable":(100*report.totals.ctr).toFixed(2)+"%")));
+  if(!d.opportunities.length){results.append(node("p","No rows meet the review criteria (50+ impressions and below-property CTR). This does not establish SEO health."));return;}
+  for(const x of d.opportunities){
+   const article=node("article","","pilot");
+   article.append(node("h3",x.dimension+" · "+x.label),
+    node("p",x.impressions+" impressions · "+x.clicks+" clicks · "+(100*x.ctr).toFixed(2)+"% CTR"),
+    node("p",x.recommendation));results.append(article);
+  }
+ }catch(e){if(generation===seoGeneration)$("seo-status").textContent=e.message;}
+ finally{if(generation===seoGeneration)button.disabled=false;}
+});
+
 refresh();

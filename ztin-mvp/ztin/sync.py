@@ -13,6 +13,7 @@ from fastapi import Depends, HTTPException
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 from .warehouse import capture_snapshot
+from . import seo_intelligence
 from .providers import PullInput, request_report
 from .advanced import AdvancedInput, validate_window, ga4_snapshot, RealtimeInput, ga4_realtime, seo_snapshot
 
@@ -93,6 +94,7 @@ def period(provider,today=None):
 
 def install(app,db,site,log,require_user,now):
     with db() as c:
+        seo_intelligence.schema(c)
         c.executescript("""
         CREATE TABLE IF NOT EXISTS sync_jobs(id INTEGER PRIMARY KEY,site_id INTEGER NOT NULL REFERENCES sites(id),provider TEXT NOT NULL,interval_hours INTEGER NOT NULL,enabled INTEGER NOT NULL DEFAULT 1,next_run INTEGER NOT NULL,last_status TEXT NOT NULL DEFAULT 'pending',last_run TEXT,lease_until INTEGER NOT NULL DEFAULT 0,UNIQUE(site_id,provider));
         CREATE TABLE IF NOT EXISTS advanced_ga4_reports(id INTEGER PRIMARY KEY,site_id INTEGER NOT NULL REFERENCES sites(id),start TEXT NOT NULL,end TEXT NOT NULL,payload TEXT NOT NULL,created TEXT NOT NULL,UNIQUE(site_id,start,end));
@@ -275,6 +277,7 @@ def install(app,db,site,log,require_user,now):
                 created=now()
                 c.execute("INSERT INTO portfolio_search_reports(site_id,start,end,property,totals,created) VALUES(?,?,?,?,?,?) ON CONFLICT(site_id,start,end) DO UPDATE SET property=excluded.property,totals=excluded.totals,created=excluded.created",(item.site_id,str(item.start),str(item.end),profile.get('search_property',''),json.dumps(report.get('totals')),created))
                 capture_snapshot(c,item.site_id,"Search Console",selected["url"],profile.get("search_property",""),str(item.start),str(item.end),report,created,created)
+                seo_intelligence.capture(c,item.site_id,selected["url"],profile.get("search_property",""),str(item.start),str(item.end),report,created)
                 log(c,user_id,"analytics.seo","Search Console SEO report retrieved")
             return {"report":report,"retrieved":created}
         finally:release(key)
