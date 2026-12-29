@@ -1,15 +1,26 @@
 "use strict";
 const $=id=>document.getElementById(id);
 const node=(tag,text,cls)=>{const el=document.createElement(tag);el.textContent=text??"";if(cls)el.className=cls;return el;};
-let busy=false;
+let busy=false, sites=[];
 async function req(url,data){const r=await fetch(url,{cache:"no-store",...(data?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)}:{})});const d=await r.json();if(!r.ok)throw Error(typeof d.detail==="string"?d.detail:"Request failed ("+r.status+")");return d;}
 const status=t=>{$("status").textContent=t;};
 function metricText(m){return m.value+" · "+m.start+" to "+m.end;}
-function render(d){
- const old=$("site").value;$("site").replaceChildren();
- for(const s of d.sites){const o=node("option",s.name+" — "+s.url);o.value=s.id;$("site").append(o);}
- if(d.sites.some(s=>String(s.id)===old))$("site").value=old;
- $("submit").disabled=busy||!d.sites.length;
+function fillSites(id,preferred){
+ const select=$(id),old=preferred??select.value;select.replaceChildren();
+ for(const s of sites){const o=node("option",s.name+" — "+s.url);o.value=s.id;select.append(o);}
+ if(sites.some(s=>String(s.id)===String(old)))select.value=old;
+}
+function readiness(){
+ const selected=sites.find(s=>String(s.id)===$("site").value);
+ $("submit").disabled=busy||!selected?.baseline.length;
+ $("import-submit").disabled=busy||!sites.length;
+ const baseline=sites.find(s=>String(s.id)===$("baseline-site").value)?.baseline??[];
+ const preview=$("baseline-preview");preview.replaceChildren(node("h3","Latest saved observations"));
+ if(!baseline.length)preview.append(node("p","No supported baseline saved for this website."));
+ for(const m of baseline)preview.append(node("p",m.source+" · "+m.metric+": "+metricText(m)+" · Reference: "+m.evidence));
+}
+function render(d,preferred){
+ sites=d.sites;fillSites("site",preferred);fillSites("baseline-site",preferred);readiness();
  $("note").textContent=d.measurement_note;
  $("pilots").replaceChildren();
  if(!d.pilots.length)$("pilots").append(node("p","No pilots yet. Register a website and import observed analytics to begin."));
@@ -30,7 +41,24 @@ function render(d){
   $("pilots").append(card);
  }
 }
-async function refresh(){try{render(await req("/api/organic-pilots"));}catch(e){status(e.message);}}
-$("refresh").addEventListener("click",refresh);
+async function refresh(preferred){try{render(await req("/api/organic-pilots"),preferred);}catch(e){status(e.message);}}
+$("site").addEventListener("change",readiness);
+$("baseline-site").addEventListener("change",readiness);
+async function onboarding(form, action){
+ if(busy)return;busy=true;const button=form.querySelector("button");button.disabled=true;readiness();
+ try{const result=await action();form.reset();status(result.message);await refresh(result.site);}
+ catch(e){status(e.message);}
+ finally{busy=false;button.disabled=false;readiness();}
+}
+$("register-site").addEventListener("submit",e=>{
+ e.preventDefault();if(!$("website-authorized").checked)return;
+ onboarding(e.target,async()=>{const s=await req("/api/sites",{name:$("website-name").value,url:$("website-url").value});return {site:s.id,message:"Website registered. Import an observed analytics baseline."};});
+});
+$("baseline-form").addEventListener("submit",e=>{
+ e.preventDefault();if(!$("baseline-confirm").checked)return;
+ const site=Number($("baseline-site").value),[source,metric]=$("baseline-metric").value.split("|");
+ onboarding(e.target,async()=>{await req("/api/metrics",{site_id:site,source,metric,value:Number($("baseline-value").value),start:$("baseline-start").value,end:$("baseline-end").value,evidence:$("baseline-evidence").value});return {site,message:"Observation saved. You can now create a pilot for this website."};});
+});
+$("refresh").addEventListener("click",()=>refresh());
 $("create").addEventListener("submit",async e=>{e.preventDefault();if(busy)return;busy=true;$("submit").disabled=true;try{await req("/api/organic-pilots",{site_id:Number($("site").value),name:$("name").value,authorized:$("authorized").checked});$("authorized").checked=false;$("name").value="";status("Pilot created. Review the task list.");}catch(err){status(err.message);}finally{busy=false;await refresh();}});
 refresh();
