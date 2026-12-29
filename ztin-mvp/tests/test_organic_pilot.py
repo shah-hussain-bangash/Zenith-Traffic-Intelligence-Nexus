@@ -1,0 +1,64 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+import httpx
+from ztin.app import create_app
+
+
+class OrganicPilotTest(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.app = create_app(Path(self.tmp.name) / "test.db")
+        self.client = await self.new_client("owner@example.org")
+        self.site = (await self.client.post("/api/sites", json={"name": "Pilot", "url": "https://example.org"})).json()["id"]
+
+    async def new_client(self, email):
+        client = httpx.AsyncClient(transport=httpx.ASGITransport(app=self.app), base_url="http://testserver")
+        self.addAsyncCleanup(client.aclose)
+        r = await client.post("/api/auth/signup", json={"name": "Owner", "email": email, "password": "long-password-123"})
+        self.assertEqual(r.status_code, 201)
+        return client
+
+    async def asyncTearDown(self):
+        self.tmp.cleanup()
+
+    async def observation(self, source, metric, value, start, end):
+        r = await self.client.post("/api/metrics", json={"site_id": self.site, "source": source, "metric": metric,
+            "value": value, "start": start, "end": end, "evidence": "Test report evidence"})
+        self.assertEqual(r.status_code, 201, r.text)
+
+    async def test_pilot_snapshot_comparable_and_account_scope(self):
+        payload = {"site_id": self.site, "name": "Free pilot", "authorized": True}
+        self.assertEqual((await self.client.post("/api/organic-pilots", json=payload)).status_code, 409)
+        await self.observation("QA", "test_requests", 100, "2026-11-01", "2026-11-07")
+        self.assertEqual((await self.client.post("/api/organic-pilots", json=payload)).status_code, 409)
+        await self.observation("Search Console", "clicks", 10, "2026-11-01", "2026-11-07")
+        self.assertEqual((await self.client.post("/api/organic-pilots", json={**payload, "authorized": False})).status_code, 422)
+        resp = await self.client.post("/api/organic-pilots", json=payload)
+        self.assertEqual(resp.status_code, 201, resp.text)
+        pilot = resp.json()["id"]
+        await self.observation("Search Console", "clicks", 99, "2026-11-07", "2026-11-13")
+        await self.observation("Search Console", "clicks", 18, "2026-11-08", "2026-11-14")
+        await self.observation("Search Console", "clicks", 300, "2026-11-15", "2026-11-25")
+        data = (await self.client.get("/api/organic-pilots")).json()["pilots"][0]
+        self.assertEqual(len(data["measurements"]), 1)
+        self.assertEqual(data["measurements"][0]["baseline"]["value"], 10)
+        self.assertEqual(data["measurements"][0]["followup"]["delta"], 8)
+        path = f"/api/organic-pilots/{pilot}/tasks/content/complete"
+        self.assertEqual((await self.client.post(path, json={"evidence": "Reviewed updated page"})).status_code, 200)
+        self.assertEqual((await self.client.post(path, json={"evidence": "Repeated"})).status_code, 409)
+        other = await self.new_client("other@example.org")
+        self.assertEqual((await other.get("/api/organic-pilots")).json()["pilots"], [])
+        self.assertEqual((await other.post(path, json={"evidence": "Unauthorized update"})).status_code, 404)
+        self.assertEqual((await other.post("/api/organic-pilots", json=payload)).status_code, 404)
+        self.assertEqual((await self.client.get("/organic-pilots")).status_code, 200)
+        self.assertEqual((await self.client.get("/static/organic-pilots.js")).status_code, 200)
+        self.assertEqual((await self.client.get("/static/organic-pilots.css")).status_code, 200)
+
+    async def test_unauthenticated_and_demo(self):
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=self.app), base_url="http://testserver") as anon:
+            self.assertEqual((await anon.get("/api/organic-pilots")).status_code, 401)
+            self.assertEqual((await anon.get("/organic-pilots")).status_code, 401)
+        demo = (await self.client.post("/api/demo", json={})).json()["id"]
+        self.assertEqual((await self.client.post("/api/organic-pilots", json={"site_id": demo, "name": "Demo", "authorized": True})).status_code, 409)
