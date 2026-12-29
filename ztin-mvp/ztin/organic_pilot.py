@@ -7,6 +7,7 @@ from pathlib import Path
 from fastapi import Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
+from . import seo_intelligence
 
 STATIC = Path(__file__).parent / "static"
 TASKS = {
@@ -103,6 +104,16 @@ def install(app, db, site, log, require_user, now):
                 pilots.append(pilot)
             return {"sites": sites, "pilots": pilots,
                     "measurement_note": "Imported observations only; GA4 sessions are all-channel, not proven organic or human. No synthetic or estimated metrics. Comparison is descriptive, not causal."}
+
+    @app.get("/api/organic-pilots/seo/{site_id}")
+    async def seo_opportunities(site_id: int, user_id: int = Depends(require_user)):
+        with db() as c:
+            selected = site(c, site_id, user_id)
+            if selected["demo"]:
+                raise HTTPException(409, "Demo websites are not eligible for SEO recommendations")
+            profile = c.execute("SELECT search_property FROM site_profiles WHERE site_id=?", (site_id,)).fetchone()
+            return seo_intelligence.recommendations(c, site_id, selected["url"],
+                                                   profile["search_property"] if profile else "")
 
     @app.post("/api/organic-pilots", status_code=201)
     async def create(item: PilotInput, user_id: int = Depends(require_user)):
