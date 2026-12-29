@@ -56,9 +56,23 @@ class OrganicPilotTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.client.get("/static/organic-pilots.js")).status_code, 200)
         self.assertEqual((await self.client.get("/static/organic-pilots.css")).status_code, 200)
 
+    async def test_baseline_readiness(self):
+        rows = (await self.client.get("/api/organic-pilots")).json()["sites"]
+        self.assertEqual(rows[0]["baseline"], [])
+        await self.observation("QA", "test_requests", 10, "2026-11-01", "2026-11-07")
+        self.assertEqual((await self.client.get("/api/organic-pilots")).json()["sites"][0]["baseline"], [])
+        await self.observation("GA4", "sessions", 0, "2026-11-01", "2026-11-07")
+        baseline = (await self.client.get("/api/organic-pilots")).json()["sites"][0]["baseline"]
+        self.assertEqual(len(baseline), 1)
+        self.assertEqual(baseline[0]["value"], 0)
+        other = await self.new_client("readiness-other@example.org")
+        self.assertEqual((await other.get("/api/organic-pilots")).json()["sites"], [])
+
     async def test_unauthenticated_and_demo(self):
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=self.app), base_url="http://testserver") as anon:
             self.assertEqual((await anon.get("/api/organic-pilots")).status_code, 401)
-            self.assertEqual((await anon.get("/organic-pilots")).status_code, 401)
+            redirect = await anon.get("/organic-pilots?utm_source=test")
+            self.assertEqual(redirect.status_code, 303)
+            self.assertEqual(redirect.headers["location"], "/login?next=organic-pilots")
         demo = (await self.client.post("/api/demo", json={})).json()["id"]
         self.assertEqual((await self.client.post("/api/organic-pilots", json={"site_id": demo, "name": "Demo", "authorized": True})).status_code, 409)

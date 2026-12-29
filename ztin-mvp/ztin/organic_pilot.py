@@ -4,8 +4,8 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-from fastapi import Depends, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi import Depends, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 STATIC = Path(__file__).parent / "static"
@@ -73,7 +73,14 @@ def install(app, db, site, log, require_user, now):
         """)
 
     @app.get("/organic-pilots", include_in_schema=False)
-    async def page(user_id: int = Depends(require_user)):
+    async def page(request: Request):
+        try:
+            await require_user(request)
+        except HTTPException as exc:
+            if exc.status_code != 401:
+                raise
+            return RedirectResponse("/login?next=organic-pilots", status_code=303,
+                                    headers={"Cache-Control": "no-store"})
         return HTMLResponse((STATIC / "organic-pilots.html").read_text(encoding="utf-8"),
                             headers={"Cache-Control": "no-store", "Content-Security-Policy":
                                      "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"})
@@ -82,6 +89,8 @@ def install(app, db, site, log, require_user, now):
     async def list_pilots(user_id: int = Depends(require_user)):
         with db() as c:
             sites = [dict(r) for r in c.execute("SELECT id,name,url FROM sites WHERE account_id=? AND demo=0 ORDER BY name,id", (user_id,))]
+            for entry in sites:
+                entry["baseline"] = latest_baseline(c, entry["id"])
             pilots = []
             for row in c.execute("""SELECT p.*,s.name AS site_name,s.url FROM organic_pilots p
                                     JOIN sites s ON s.id=p.site_id WHERE s.account_id=? ORDER BY p.id DESC LIMIT 100""", (user_id,)):
