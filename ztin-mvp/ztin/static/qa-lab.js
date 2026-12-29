@@ -86,8 +86,25 @@
   const scheduleConsent=el("scheduleConsent"),scheduleStart=el("scheduleStart"),scheduleStatus=el("scheduleStatus");
   let scheduleEnabled=false,scheduleBusy=false,hasActive=false,refreshBusy=false,telemetry=null,verificationBusy=false;
   const telemetryConsent=el("telemetryConsent");
+  let preview=null,previewBusy=false;
+  const campaignInput=()=>({target_attempts:Number(el("scheduleRuns").value),interval_minutes:Number(el("scheduleInterval").value)});
+  const key=()=>JSON.stringify(campaignInput());
+  function invalidatePreview(){preview=null;scheduleConsent.checked=false;telemetryConsent.checked=false;el("campaignCapacity").textContent="Check capacity before creating a campaign.";scheduleControls();}
+  for(const id of ["scheduleRuns","scheduleInterval","campaignName","scheduleViewport"])el(id).addEventListener("input",invalidatePreview);
+  el("campaignPreview").addEventListener("click",async()=>{
+    if(previewBusy)return;
+    const input=campaignInput(),requestKey=key();
+    previewBusy=true;el("campaignPreview").disabled=true;preview=null;scheduleConsent.checked=false;telemetryConsent.checked=false;scheduleControls();
+    try{
+      const result=await request("/api/browser-qa/campaign-preview",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(input)});
+      if(requestKey!==key())return;
+      preview={key:requestKey,eligible:result.eligible};
+      el("campaignCapacity").textContent="Requested: "+result.target_attempts+" · Maximum now: "+result.maximum_now+" · Outside capacity: "+result.unschedulable_attempts+" · Remaining rolling-day budget: "+result.rolling_day_remaining+". "+(result.eligible?"Eligible for scheduling (not a delivery guarantee).":result.reasons.join("; ")+". Choose a smaller target or review the scheduler.");
+    }catch(error){el("campaignCapacity").textContent=error.message;}
+    finally{previewBusy=false;el("campaignPreview").disabled=false;scheduleControls();}
+  });
   function scheduleControls(){
-    scheduleConsent.disabled=!scheduleEnabled||scheduleBusy||hasActive;
+    scheduleConsent.disabled=!scheduleEnabled||scheduleBusy||hasActive||!preview?.eligible||preview.key!==key()||!el("campaignName").value.trim();
     scheduleStart.disabled=scheduleConsent.disabled||!scheduleConsent.checked;
     telemetryConsent.disabled=scheduleConsent.disabled||!telemetry?.enabled;
     if(telemetryConsent.disabled&&!scheduleBusy)telemetryConsent.checked=false;
@@ -110,7 +127,7 @@
       const rows=value.schedules.map(item=>{
         const card=document.createElement("div");card.className="schedule-card";
         const heading=document.createElement("strong");
-        heading.textContent="Schedule #"+item.id+" · "+item.viewport+" · "+item.state;
+        heading.textContent=(item.campaign_name?item.campaign_name+" · ":"")+"Schedule #"+item.id+" · "+item.viewport+" · "+item.state;
         const summary=document.createElement("p");
         const finished=item.passed+item.failed;
         summary.textContent=item.attempts+"/"+item.max_runs+" attempts · "+item.passed+" passed · "+item.failed+" failed · "+item.running+" running"+
@@ -199,16 +216,16 @@
   el("scheduleRefresh").addEventListener("click",refreshSafe);
   el("scheduleForm").addEventListener("submit",async event=>{
     event.preventDefault();
-    if(!scheduleEnabled||scheduleBusy||hasActive||!scheduleConsent.checked)return;
+    if(!scheduleEnabled||scheduleBusy||hasActive||!scheduleConsent.checked||!preview?.eligible||preview.key!==key())return;
     const approved=Boolean(telemetry?.enabled&&telemetryConsent.checked);
     const destination=approved?{report_qa:true,qa_property_id:telemetry.property_id,qa_measurement_id:telemetry.measurement_id}:{};
     scheduleBusy=true;scheduleControls();
     try{
       await request("/api/browser-qa/schedules",{method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({authorized:true,viewport:el("scheduleViewport").value,interval_minutes:Number(el("scheduleInterval").value),max_runs:Number(el("scheduleRuns").value),...destination})});
+        body:JSON.stringify({authorized:true,viewport:el("scheduleViewport").value,interval_minutes:Number(el("scheduleInterval").value),max_runs:Number(el("scheduleRuns").value),campaign_name:el("campaignName").value.trim(),...destination})});
       scheduleStatus.textContent="Schedule created. The worker will run the first eligible test.";
     }catch(error){scheduleStatus.textContent=error.message;}
-    finally{scheduleBusy=false;scheduleConsent.checked=false;telemetryConsent.checked=false;scheduleControls();await refreshSafe();}
+    finally{scheduleBusy=false;invalidatePreview();await refreshSafe();}
   });
   refreshSafe();
   setInterval(()=>{if(!document.hidden&&!scheduleBusy)refreshSafe();},15000);

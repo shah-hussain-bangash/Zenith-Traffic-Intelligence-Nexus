@@ -13,14 +13,16 @@
 <p id="sessionStatus" role="status">Checking configuration...</p>
 <h3>Recent sessions</h3><div id="sessionHistory" aria-live="polite"></div>
 <small id="sessionCooldown">One session per five minutes across the local service. Results are QA evidence, not visitors.</small></section>
-<section><h2>Automated browser QA schedules</h2>
+<section><h2>V3.0 · Automated synthetic QA campaigns</h2>
 <p>Schedule repeated offline fixture tests for up to 24 hours. The browser never loads external sites or analytics. An optional QA-only schedule summary is sent separately by the service.</p>
 <form id="scheduleForm">
+<div class="schedule-fields"><label>Campaign name<input id="campaignName" type="text" value="Daily QA validation" maxlength="80" required></label></div>
 <div class="schedule-fields">
 <label>Viewport<select id="scheduleViewport"><option value="desktop">Desktop</option><option value="mobile">Mobile</option></select></label>
 <label>Interval (minutes)<input id="scheduleInterval" type="number" min="5" max="1440" value="15" required></label>
-<label>Maximum attempts<input id="scheduleRuns" type="number" min="1" max="12" value="4" required></label>
+<label>Requested test attempts (24 hours)<input id="scheduleRuns" type="number" min="1" max="100000" value="500" required></label>
 </div>
+<p><button type="button" id="campaignPreview">Check capacity</button></p><p id="campaignCapacity" role="status">Check the requested target before scheduling. No tests run during this check.</p>
 <label><input type="checkbox" id="scheduleConsent" disabled>I authorize the selected number of local synthetic tests within the next 24 hours.</label>
 <p id="telemetryDestination" role="status">Checking optional GA4 QA telemetry...</p>
 <label><input type="checkbox" id="telemetryConsent" disabled>I confirm this destination is a separate QA-only property and authorize one custom summary of this schedule after completion. No page views or visitor sessions are sent.</label>

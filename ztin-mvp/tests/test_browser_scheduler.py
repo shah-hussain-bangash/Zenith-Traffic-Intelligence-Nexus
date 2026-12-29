@@ -11,7 +11,7 @@ from pydantic import ValidationError
 from starlette.requests import Request
 
 from ztin.app import create_app, Registration
-from ztin.browser_sessions import BrowserSessionRequest, ScheduleRequest, ScheduleAction, DAY
+from ztin.browser_sessions import BrowserSessionRequest, ScheduleRequest, ScheduleAction, CampaignPreview, DAY
 
 
 class BrowserSchedulerTests(unittest.TestCase):
@@ -68,6 +68,49 @@ class BrowserSchedulerTests(unittest.TestCase):
         self.assertEqual(err.exception.status_code,404)
         cross=Request({"type":"http","scheme":"http","server":("127.0.0.1",8001),"headers":[(b"origin",b"https://example.org")],"path":"/qa-lab"})
         with self.assertRaises(HTTPException):self.call("browser_qa_schedule_create",ScheduleRequest(authorized=True,viewport="desktop",interval_minutes=5,max_runs=1),cross,2)
+        self.run.assert_not_called()
+
+    def preview(self,target=500,interval=5,user=1):
+        return self.call("browser_qa_campaign_preview",CampaignPreview(target_attempts=target,interval_minutes=interval),self.request,user)
+
+    def test_campaign_capacity_and_named_execution(self):
+        preview=self.preview()
+        self.assertEqual((preview["target_attempts"],preview["maximum_now"],preview["unschedulable_attempts"]),(500,12,488))
+        self.assertFalse(preview["eligible"])
+        self.assertEqual(preview["scope"],"fixed_offline_qa")
+        self.assertEqual(preview["analytics"],"optional_single_qa_summary")
+        self.assertEqual(self.status()["schedules"],[])
+        self.run.assert_not_called()
+        self.assertFalse(self.preview(2,1440)["eligible"])
+        self.assertFalse(self.preview(2,2)["eligible"])
+        self.assertTrue(self.preview(2)["eligible"])
+        job=self.create(max_runs=2,campaign_name="  Daily QA  ")
+        self.assertEqual(job["campaign_name"],"Daily QA")
+        self.assertFalse(self.preview(1)["eligible"])
+        self.assertTrue(self.preview(1,user=2)["eligible"])
+        self.assertTrue(self.tick());self.advance(300);self.assertTrue(self.tick())
+        result=self.status()["schedules"][0]
+        self.assertEqual((result["campaign_name"],result["state"],result["passed"]),("Daily QA","completed",2))
+        self.assertEqual(self.preview(1)["rolling_day_remaining"],22)
+        self.assertEqual(self.status(2)["schedules"],[])
+        with sqlite3.connect(self.path) as c:
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM browser_qa_reports").fetchone()[0],0)
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM metrics").fetchone()[0],0)
+
+    def test_campaign_capacity_rechecked_and_schema(self):
+        self.assertTrue(self.preview(2)["eligible"])
+        self.create(user=2,max_runs=1)
+        with sqlite3.connect(self.path) as c:
+            sid=c.execute("SELECT id FROM browser_qa_schedules").fetchone()[0]
+            c.executemany("INSERT INTO browser_qa_sessions(account_id,viewport,started,state,schedule_id) VALUES(2,'desktop',?,'passed',?)",[(self.time.return_value-1000-i*300,sid) for i in range(23)])
+        self.assertEqual(self.preview(2)["maximum_now"],1)
+        with self.assertRaises(HTTPException) as err:self.create(max_runs=2,campaign_name="QA")
+        self.assertEqual(err.exception.status_code,409)
+        with self.assertRaises(HTTPException):self.create(max_runs=1,campaign_name=" ")
+        with self.assertRaises(ValidationError):CampaignPreview(target_attempts=500,interval_minutes=5,url="https://example.org")
+        with self.assertRaises(ValidationError):CampaignPreview(target_attempts=True,interval_minutes=5)
+        with patch.dict(os.environ,{"ZTIN_QA_BROWSER_SCHEDULER":"0"}):
+            self.assertFalse(self.preview(1)["eligible"])
         self.run.assert_not_called()
 
     def test_pause_resume_cooldown_and_restart(self):
@@ -180,7 +223,11 @@ class BrowserSchedulerTests(unittest.TestCase):
         with TestClient(self.app,base_url="http://127.0.0.1:8001") as client:
             endpoint="/api/browser-qa/schedules"
             self.assertEqual(client.get(endpoint).status_code,401)
+            self.assertEqual(client.post("/api/browser-qa/campaign-preview",json={"target_attempts":500,"interval_minutes":5}).status_code,401)
             self.assertEqual(client.post("/api/auth/signup",json={"name":"QA","email":"qa3@example.org","password":"test-password-123"}).status_code,201)
+            preview={"target_attempts":500,"interval_minutes":5}
+            self.assertEqual(client.post("/api/browser-qa/campaign-preview",json=preview).json()["eligible"],False)
+            self.assertEqual(client.post("/api/browser-qa/campaign-preview",json=preview,headers={"Origin":"https://example.org"}).status_code,403)
             valid={"authorized":True,"viewport":"desktop","interval_minutes":5,"max_runs":1}
             self.assertEqual(client.post(endpoint,json={**valid,"url":"https://example.org"}).status_code,422)
             self.assertEqual(client.post(endpoint,json=valid,headers={"Origin":"https://example.org"}).status_code,403)

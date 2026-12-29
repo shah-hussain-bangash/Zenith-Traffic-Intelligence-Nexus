@@ -40,9 +40,16 @@ class BrowserSessionRequest(BaseModel):
     viewport: Literal["desktop", "mobile"]
 
 
+class CampaignPreview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    target_attempts: int = Field(strict=True, ge=1, le=100000)
+    interval_minutes: int = Field(strict=True, ge=2, le=1440)
+
+
 class ScheduleRequest(BrowserSessionRequest):
     interval_minutes: int = Field(strict=True, ge=2, le=1440)
     max_runs: int = Field(strict=True, ge=1, le=MAX_SCHEDULE_RUNS)
+    campaign_name: str | None = Field(default=None, min_length=1, max_length=80)
     report_qa: StrictBool = False
     qa_property_id: str | None = Field(default=None,max_length=20)
     qa_measurement_id: str | None = Field(default=None,max_length=22)
@@ -126,6 +133,8 @@ def install(app, db, log, require_user):
             c.execute("ALTER TABLE browser_qa_sessions ADD COLUMN schedule_id INTEGER REFERENCES browser_qa_schedules(id)")
         c.execute("CREATE INDEX IF NOT EXISTS browser_qa_sessions_owner ON browser_qa_sessions(account_id,id)")
         c.execute("CREATE INDEX IF NOT EXISTS browser_qa_sessions_schedule ON browser_qa_sessions(schedule_id,id)")
+        if "campaign_name" not in {row["name"] for row in c.execute("PRAGMA table_info(browser_qa_schedules)")}:
+            c.execute("ALTER TABLE browser_qa_schedules ADD COLUMN campaign_name TEXT")
         qa_telemetry.install_tables(c)
 
     def view(row):
@@ -187,6 +196,35 @@ def install(app, db, log, require_user):
                 raise HTTPException(429, f"Only one local browser diagnostic per {cooldown_seconds() // 60} minutes")
         return await run_in_threadpool(execute,session_id,user_id,item.viewport)
 
+    def campaign_capacity(c, user_id, stamp, target, interval):
+        minimum = cooldown_seconds() // 60
+        used = c.execute("SELECT COUNT(*) FROM browser_qa_sessions WHERE schedule_id IS NOT NULL AND started>?", (stamp-DAY,)).fetchone()[0]
+        remaining = max(0, MAX_DAILY_SCHEDULED-used)
+        # The first attempt may be immediate; never promise available slots.
+        slots = 1 + (DAY-1)//(max(minimum,interval)*60)
+        ceiling = min(MAX_SCHEDULE_RUNS, remaining, slots)
+        active = bool(c.execute("SELECT 1 FROM browser_qa_schedules WHERE account_id=? AND state IN ('scheduled','paused')", (user_id,)).fetchone())
+        reasons = []
+        if not scheduler_enabled(): reasons.append("Scheduler disabled")
+        if active: reasons.append("Stop or complete the existing schedule first")
+        if interval < minimum: reasons.append(f"Minimum interval is {minimum} minutes")
+        if target > ceiling: reasons.append("Requested target exceeds the current bounded campaign capacity")
+        return {"target_attempts":target,"maximum_now":ceiling,"unschedulable_attempts":max(0,target-ceiling),
+                "schedule_limit":MAX_SCHEDULE_RUNS,"rolling_day_limit":MAX_DAILY_SCHEDULED,
+                "rolling_day_remaining":remaining,"interval_slots_upper_bound":slots,
+                "min_interval_minutes":minimum,"eligible":not reasons,"reasons":reasons,
+                "scope":"fixed_offline_qa","analytics":"optional_single_qa_summary","capacity_is_estimate":True}
+
+    @app.post("/api/browser-qa/campaign-preview")
+    async def browser_qa_campaign_preview(item: CampaignPreview, request: Request, user_id: int = Depends(require_user)):
+        local_only(request)
+        stamp=int(time.time())
+        with db() as c:
+            c.execute("BEGIN IMMEDIATE")
+            recover(c,stamp)
+            refresh_schedules(c,stamp)
+            return campaign_capacity(c,user_id,stamp,item.target_attempts,item.interval_minutes)
+
     @app.get("/api/browser-qa/schedules")
     async def browser_qa_schedules(request: Request, user_id: int = Depends(require_user)):
         local_only(request)
@@ -225,6 +263,12 @@ def install(app, db, log, require_user):
             refresh_schedules(c,stamp)
             if c.execute("SELECT 1 FROM browser_qa_schedules WHERE account_id=? AND state IN ('scheduled','paused')",(user_id,)).fetchone():
                 raise HTTPException(409,"Only one active or paused schedule per account")
+            if item.campaign_name is not None:
+                if not item.campaign_name.strip():
+                    raise HTTPException(422,"Campaign name cannot be blank")
+                capacity=campaign_capacity(c,user_id,stamp,item.max_runs,item.interval_minutes)
+                if not capacity["eligible"]:
+                    raise HTTPException(409,"Campaign capacity changed; review the target again")
             if item.report_qa:
                 config=qa_telemetry.telemetry_config(c,user_id)
                 if not config["enabled"]:
@@ -233,8 +277,8 @@ def install(app, db, log, require_user):
                     raise HTTPException(409,"Review the current QA-only destination")
             elif item.qa_property_id is not None or item.qa_measurement_id is not None:
                 raise HTTPException(422,"Telemetry destination requires explicit authorization")
-            schedule_id=c.execute("""INSERT INTO browser_qa_schedules(account_id,viewport,interval_minutes,max_runs,created,expires,next_run,state)
-                VALUES(?,?,?,?,?,?,?,'scheduled')""",(user_id,item.viewport,item.interval_minutes,item.max_runs,stamp,stamp+DAY,stamp)).lastrowid
+            schedule_id=c.execute("""INSERT INTO browser_qa_schedules(account_id,viewport,interval_minutes,max_runs,created,expires,next_run,state,campaign_name)
+                VALUES(?,?,?,?,?,?,?,'scheduled',?)""",(user_id,item.viewport,item.interval_minutes,item.max_runs,stamp,stamp+DAY,stamp,item.campaign_name.strip() if item.campaign_name is not None else None)).lastrowid
             if item.report_qa:
                 c.execute("INSERT INTO browser_qa_reports(schedule_id,property_id,measurement_id) VALUES(?,?,?)",
                           (schedule_id,item.qa_property_id,item.qa_measurement_id))

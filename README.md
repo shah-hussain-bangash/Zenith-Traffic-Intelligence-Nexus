@@ -142,3 +142,7 @@ The existing [browser journeys dashboard](http://127.0.0.1:8001/browser-journeys
 ### Browser Simulation V2.2 — offline visual regression evidence
 
 The browser journeys dashboard adds optional viewport PNG capture for the two fixed offline fixtures, per-viewport baseline selection and exact SHA-256 PNG-file comparison. Screenshots are local, authenticated and account-scoped; no external site images or analytics traffic are generated. The JSON evidence export includes screenshot metadata, not image bytes. This is a reproducible visual regression signal, not a pixel similarity score or full live website rendering.
+
+### Browser QA V3.0 — capacity-aware campaign planning
+
+The local QA lab supports named, finite offline campaigns, with a server-side capacity preview before authorization and a fresh capacity check when creating a named schedule. A request for 500 daily tests is explicitly rejected as outside the current 12-attempt schedule and 24-attempt rolling service limits; no automatic batching or limit increase occurs. Eligible campaigns reuse the existing bounded scheduler, durable attempt evidence and optional single GA4 QA-only completion summary. No synthetic visitor or page-view delivery is added.
