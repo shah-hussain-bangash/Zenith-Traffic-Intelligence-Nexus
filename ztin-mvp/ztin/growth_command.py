@@ -97,7 +97,7 @@ def install(app, db, require_user):
                                      "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"})
 
     @app.get("/api/growth-command")
-    async def report(end: date | None = None, days: int = 7, user_id: int = Depends(require_user)):
+    async def growth_command_report(end: date | None = None, days: int = 7, user_id: int = Depends(require_user)):
         if days not in (1, 7):
             raise HTTPException(422, "Choose 1 or 7 days")
         today = datetime.now(timezone.utc).date()
