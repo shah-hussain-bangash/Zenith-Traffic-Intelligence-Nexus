@@ -7,7 +7,7 @@ from pathlib import Path
 from fastapi import Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
-from . import seo_intelligence
+from . import content_workflow
 
 STATIC = Path(__file__).parent / "static"
 TASKS = {
@@ -73,6 +73,8 @@ def install(app, db, site, log, require_user, now):
         );
         """)
 
+    content_workflow.install(app, db, site, log, require_user, now)
+
     @app.get("/organic-pilots", include_in_schema=False)
     async def page(request: Request):
         try:
@@ -111,9 +113,7 @@ def install(app, db, site, log, require_user, now):
             selected = site(c, site_id, user_id)
             if selected["demo"]:
                 raise HTTPException(409, "Demo websites are not eligible for SEO recommendations")
-            profile = c.execute("SELECT search_property FROM site_profiles WHERE site_id=?", (site_id,)).fetchone()
-            return seo_intelligence.recommendations(c, site_id, selected["url"],
-                                                   profile["search_property"] if profile else "")
+            return content_workflow.current(c, selected)[1]
 
     @app.post("/api/organic-pilots", status_code=201)
     async def create(item: PilotInput, user_id: int = Depends(require_user)):

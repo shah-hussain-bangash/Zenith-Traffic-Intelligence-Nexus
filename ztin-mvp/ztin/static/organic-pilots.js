@@ -65,7 +65,7 @@ $("create").addEventListener("submit",async e=>{e.preventDefault();if(busy)retur
 let seoGeneration=0;
 function clearSeo(){
  seoGeneration++;$("seo-results").replaceChildren();$("seo-status").textContent="";
- $("seo-load").disabled=!sites.length;
+ $("seo-load").disabled=!sites.length;clearContent();
 }
 $("seo-site").addEventListener("change",clearSeo);
 $("seo-load").addEventListener("click",async()=>{
@@ -86,10 +86,83 @@ $("seo-load").addEventListener("click",async()=>{
    const article=node("article","","pilot");
    article.append(node("h3",x.dimension+" · "+x.label),
     node("p",x.impressions+" impressions · "+x.clicks+" clicks · "+(100*x.ctr).toFixed(2)+"% CTR"),
-    node("p",x.recommendation));results.append(article);
+    node("p",x.recommendation));const draft=node("button","Create editorial draft");draft.addEventListener("click",()=>startContent(id,x));article.append(draft);results.append(article);
   }
  }catch(e){if(generation===seoGeneration)$("seo-status").textContent=e.message;}
  finally{if(generation===seoGeneration)button.disabled=false;}
 });
 
+
+let contentSource=null,contentGeneration=0,contentBusy=false;
+function clearContent(){
+ contentGeneration++;contentSource=null;$("content-form").reset();$("content-form").hidden=true;
+ $("content-plans").replaceChildren();$("content-weekly").replaceChildren();$("content-status").textContent="";
+ $("content-load").disabled=!sites.length;channelChanged();
+}
+function channelChanged(){
+ const active=$("content-channel").value!=="none";
+ const d=$("content-distribution");d.disabled=!active;d.required=active;d.minLength=active?10:0;if(!active)d.value="";
+}
+$("content-channel").addEventListener("change",channelChanged);
+$("content-cancel").addEventListener("click",()=>{contentSource=null;$("content-form").reset();$("content-form").hidden=true;channelChanged();});
+function startContent(id,x){
+ contentSource={id,key:x.evidence_key};const form=$("content-form");form.reset();form.hidden=false;channelChanged();
+ $("content-source").textContent=x.dimension+" · "+x.label+" · "+x.impressions+" impressions. Review intent and accuracy; no inferred query/page relationship.";
+ $("content-url").value=x.dimension==="page"?x.label:"";$("content-url").readOnly=x.dimension==="page";
+ $("content-notes").value=x.recommendation;
+ $("content-title").focus();form.scrollIntoView({block:"nearest"});
+}
+$("content-form").addEventListener("submit",async e=>{
+ e.preventDefault();if(!contentSource||contentBusy||!$("content-authorized").checked)return;
+ const source=contentSource,generation=contentGeneration,button=e.target.querySelector("button[type=submit]");
+ contentBusy=true;button.disabled=true;
+ try{
+  await req("/api/content-plans",{site_id:source.id,evidence_key:source.key,target_url:$("content-url").value,title:$("content-title").value,description:$("content-description").value,content_notes:$("content-notes").value,internal_links:$("content-links").value,channel:$("content-channel").value,distribution:$("content-distribution").value,authorized:true});
+  if(generation!==contentGeneration)return;
+  $("content-cancel").click();$("content-status").textContent="Draft saved for human review.";await refreshContent();
+ }catch(e){if(generation===contentGeneration)$("content-status").textContent=e.message;}
+ finally{contentBusy=false;button.disabled=false;}
+});
+const channels={none:"None",owned_social:"Owned social",opt_in_email:"Opt-in email",earned_referral:"Earned referral"};
+async function refreshContent(){
+ const id=Number($("seo-site").value);if(!id)return;
+ const generation=++contentGeneration,button=$("content-load");button.disabled=true;
+ try{
+  const data=await req("/api/content-plans/"+id);if(generation!==contentGeneration)return;
+  const weekly=$("content-weekly");weekly.replaceChildren(node("h3","Weekly Search Console comparison"));
+  const w=data.weekly;weekly.append(node("p",w.note));
+  if(w.state==="ready")weekly.append(node("p",w.previous.start+" to "+w.previous.end+": "+w.previous.clicks+" clicks / "+w.previous.impressions+" impressions"),node("p",w.latest.start+" to "+w.latest.end+": "+w.latest.clicks+" clicks / "+w.latest.impressions+" impressions"),node("p","Change: "+w.clicks_delta+" clicks · "+w.impressions_delta+" impressions"));
+  else weekly.append(node("p","Two consecutive seven-day reports are not available."));
+  const plans=$("content-plans");plans.replaceChildren();
+  if(!data.plans.length)plans.append(node("p","No editorial drafts for this website."));
+  for(const p of data.plans){
+   const v=p.payload,card=node("article","","pilot");
+   card.append(node("h3",v.title),node("p",p.state+" · "+v.target_url),node("p","Evidence: "+v.opportunity.dimension+" · "+v.opportunity.label+" · "+v.report.start+" to "+v.report.end),
+    node("p","Meta description: "+v.description),node("p","Content notes: "+v.content_notes),node("p","Internal links: "+v.internal_links),node("p","Distribution: "+channels[v.channel]+" "+v.distribution));
+   if(p.state==="draft"||p.state==="approved"){
+    const form=node("form","","task"),label=node("label",""),confirm=node("input");confirm.type="checkbox";confirm.required=true;
+    label.append(confirm,document.createTextNode(p.state==="draft"?" I reviewed the exact content and authorized distribution plan.":" I confirm the approved work was completed manually."));
+    if(p.state==="approved"){
+     const evidence=node("textarea");evidence.required=true;evidence.minLength=10;evidence.maxLength=1000;evidence.placeholder="Published page revision / manual distribution evidence";evidence.setAttribute("aria-label","Manual completion evidence");form.append(evidence);
+     const done=node("button","Record manual completion");done.type="submit";form.append(label,done);
+     form.addEventListener("submit",async e=>{e.preventDefault();await contentAction(generation,done,"/api/content-plans/"+p.id+"/complete",{expected_hash:p.payload_hash,evidence:evidence.value,authorized:confirm.checked});});
+    }else{
+     const approve=node("button","Approve for manual work"),reject=node("button","Reject draft");approve.type=reject.type="submit";approve.value="approved";reject.value="rejected";form.append(label,approve,reject);
+     form.addEventListener("submit",async e=>{e.preventDefault();const chosen=e.submitter??approve;await contentAction(generation,chosen,"/api/content-plans/"+p.id+"/review",{expected_hash:p.payload_hash,decision:chosen.value,authorized:confirm.checked});});
+    }
+    card.append(form);
+   }
+   if(p.completion_evidence)card.append(node("p","Operator-recorded evidence: "+p.completion_evidence));
+   plans.append(card);
+  }
+ }catch(e){if(generation===contentGeneration)$("content-status").textContent=e.message;}
+ finally{if(generation===contentGeneration)button.disabled=false;}
+}
+async function contentAction(generation,button,url,payload){
+ if(contentBusy)return;contentBusy=true;button.disabled=true;
+ try{await req(url,payload);if(generation===contentGeneration){$("content-status").textContent="Review record saved. No external action was sent.";await refreshContent();}}
+ catch(e){if(generation===contentGeneration)$("content-status").textContent=e.message;}
+ finally{contentBusy=false;button.disabled=false;}
+}
+$("content-load").addEventListener("click",refreshContent);
 refresh();
