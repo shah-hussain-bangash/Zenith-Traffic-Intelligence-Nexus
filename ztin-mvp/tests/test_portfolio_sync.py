@@ -63,6 +63,42 @@ class PortfolioSyncTests(unittest.TestCase):
     def advance(self,seconds):
         self.clock.return_value+=seconds
 
+    def test_seo_opportunities_from_scheduled_final_report(self):
+        def report(client, token, url, profile, st, en):
+            return {"property": profile["search_property"], "start":str(st), "end":str(en),
+                    "totals":{"clicks":100,"impressions":1000},
+                    "queries":[{"label":"Useful query","clicks":2,"impressions":200},
+                               {"label":"Small sample","clicks":0,"impressions":5},
+                               {"label":"High CTR","clicks":40,"impressions":100}],
+                    "pages":[{"label":url+"/guide","clicks":3,"impressions":100}]}
+        path=f"/api/organic-pilots/seo/{self.a}"
+        self.assertEqual(self.client.get(path).json()["state"],"no_report")
+        self.assertEqual(self.other.get(path).status_code,404)
+        self.assertEqual(self.plan([self.a],provider="Search Console").status_code,201)
+        self.gsc.side_effect=report
+        self.assertTrue(self.tick())
+        d=self.client.get(path).json()
+        self.assertEqual(d["state"],"ready")
+        self.assertEqual(d["report"]["totals"]["ctr"],0.1)
+        self.assertEqual([r["label"] for r in d["opportunities"]],["Useful query","https://one.example.org/guide"])
+        self.assertEqual(d["opportunities"][0]["ctr"],0.01)
+        self.client.post(f"/api/portfolio/{self.a}/profile",json={"search_property":"https://one.example.org/"})
+        self.assertEqual(self.client.get(path).json()["state"],"no_report")
+
+    def test_manual_seo_refresh_invalidates_missing_detail(self):
+        from datetime import date, timedelta
+        en=date.today()-timedelta(days=4);st=en-timedelta(days=6)
+        data={"property":"sc-domain:one.example.org","start":str(st),"end":str(en),
+              "totals":{"clicks":5,"impressions":100},"queries":[],"pages":[]}
+        request={"site_id":self.a,"start":str(st),"end":str(en),"authorized":True}
+        path=f"/api/organic-pilots/seo/{self.a}"
+        with patch("ztin.sync.seo_snapshot",return_value=data):
+            self.assertEqual(self.client.post("/api/sync/seo",json=request).status_code,200)
+        self.assertEqual(self.client.get(path).json()["state"],"ready")
+        with patch("ztin.sync.seo_snapshot",return_value={k:v for k,v in data.items() if k!="queries"}):
+            self.assertEqual(self.client.post("/api/sync/seo",json=request).status_code,200)
+        self.assertEqual(self.client.get(path).json()["state"],"detail_unavailable")
+
     def test_authorization_atomic_and_qa_exclusion(self):
         self.assertEqual(self.plan([self.a],authorized=False).status_code,403)
         self.assertEqual(self.plan([self.a,self.foreign]).status_code,404)
