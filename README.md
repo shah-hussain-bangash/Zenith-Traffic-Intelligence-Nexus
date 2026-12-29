@@ -159,3 +159,7 @@ Portfolio-wide exact historical GA4 and Search Console comparisons, evidence cov
 ### V4.6 Weekly organic growth intelligence
 
 Read-only weekly action queue, evidence coverage score, paired observed query performance, and content review suggestions. Open `/growth-intelligence`; see `ztin-mvp/SETUP-LOCAL.md`. No ranking forecasts or artificial traffic. Reports are generated on demand.
+
+### V4.7 Portfolio onboarding
+
+Bulk CSV preview and confirmed mapping for up to 500 authorized websites; preserves existing references and blocks mismatched or QA destinations. Readiness distinguishes references, local credentials, scheduled reporting and saved weekly evidence. Open `/portfolio-onboarding`; see `ztin-mvp/SETUP-LOCAL.md`. Uses existing bounded read-only synchronization; no provider writes or simulated traffic.
