@@ -155,3 +155,7 @@ Open `/organic-pilots` from Campaign management. Register a real website and imp
 ### V4.5 Organic growth command center
 
 Portfolio-wide exact historical GA4 and Search Console comparisons, evidence coverage, measured click decline priorities, editorial workload and search/filter/pagination. Open `/growth-command`; see `ztin-mvp/SETUP-LOCAL.md`. Read-only archived observations; no automated visitor generation or analytics inflation.
+
+### V4.6 Weekly organic growth intelligence
+
+Read-only weekly action queue, evidence coverage score, paired observed query performance, and content review suggestions. Open `/growth-intelligence`; see `ztin-mvp/SETUP-LOCAL.md`. No ranking forecasts or artificial traffic. Reports are generated on demand.

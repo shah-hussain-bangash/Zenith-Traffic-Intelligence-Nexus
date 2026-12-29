@@ -29,6 +29,7 @@ from .billing import install as install_billing
 from .growth import install as install_growth
 from .organic_pilot import install as install_organic_pilot
 from .growth_command import install as install_growth_command
+from .growth_intelligence import install as install_growth_intelligence
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -543,7 +544,7 @@ def create_app(db_path: Path | str | None = None):
 
     @app.get("/static/{filename}", include_in_schema=False)
     async def static_file(filename: str):
-        media = {"style.css": "text/css", "app.js": "application/javascript", "marketing.css":"text/css", "auth.js":"application/javascript", "portal.js":"application/javascript", "marketing.js":"application/javascript", "enterprise.js":"application/javascript", "enterprise.css":"text/css", "refresh.css":"text/css", "refresh.js":"application/javascript", "operations.js":"application/javascript", "analytics.js":"application/javascript", "world-map-data.js":"application/javascript", "analytics.css":"text/css", "campaigns.css":"text/css", "qa-lab.js":"application/javascript", "qa-observability.js":"application/javascript", "qa-observability.css":"text/css", "qa-monitor.js":"application/javascript", "qa-monitor.css":"text/css", "website-portfolio.js":"application/javascript", "website-portfolio.css":"text/css", "analytics-sync.js":"application/javascript", "analytics-warehouse.js":"application/javascript", "browser-journeys.js":"application/javascript","growth-command.js":"application/javascript","growth-command.css":"text/css","organic-pilots.js":"application/javascript","organic-pilots.css":"text/css", "hero-city.jpg":"image/jpeg", "growth-studio.jpg":"image/jpeg"}
+        media = {"style.css": "text/css", "app.js": "application/javascript", "marketing.css":"text/css", "auth.js":"application/javascript", "portal.js":"application/javascript", "marketing.js":"application/javascript", "enterprise.js":"application/javascript", "enterprise.css":"text/css", "refresh.css":"text/css", "refresh.js":"application/javascript", "operations.js":"application/javascript", "analytics.js":"application/javascript", "world-map-data.js":"application/javascript", "analytics.css":"text/css", "campaigns.css":"text/css", "qa-lab.js":"application/javascript", "qa-observability.js":"application/javascript", "qa-observability.css":"text/css", "qa-monitor.js":"application/javascript", "qa-monitor.css":"text/css", "website-portfolio.js":"application/javascript", "website-portfolio.css":"text/css", "analytics-sync.js":"application/javascript", "analytics-warehouse.js":"application/javascript", "browser-journeys.js":"application/javascript","growth-intelligence.js":"application/javascript","growth-command.js":"application/javascript","growth-command.css":"text/css","organic-pilots.js":"application/javascript","organic-pilots.css":"text/css", "hero-city.jpg":"image/jpeg", "growth-studio.jpg":"image/jpeg"}
         if filename not in media:
             raise HTTPException(404, "File not found")
         if media[filename] == "image/jpeg":
@@ -565,6 +566,7 @@ def create_app(db_path: Path | str | None = None):
     install_website_portfolio(app,db,log,require_user,now)
     install_warehouse(app,db,log,require_user,now)
     install_growth_command(app,db,require_user)
+    install_growth_intelligence(app,db,require_user)
     install_journeys(app,db,log,require_user)
     install_social(app,db,log,require_user,now)
     return app
