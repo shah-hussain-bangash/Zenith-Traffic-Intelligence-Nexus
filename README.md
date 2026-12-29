@@ -146,3 +146,8 @@ The browser journeys dashboard adds optional viewport PNG capture for the two fi
 ### Browser QA V3.0 — capacity-aware campaign planning
 
 The local QA lab supports named, finite offline campaigns, with a server-side capacity preview before authorization and a fresh capacity check when creating a named schedule. A request for 500 daily tests is explicitly rejected as outside the current 12-attempt schedule and 24-attempt rolling service limits; no automatic batching or limit increase occurs. Eligible campaigns reuse the existing bounded scheduler, durable attempt evidence and optional single GA4 QA-only completion summary. No synthetic visitor or page-view delivery is added.
+
+
+## V4.1 — Dual-engine campaign workspace (organic growth pilots)
+
+Open `/organic-pilots` from Campaign management. Register a real website and import an observed GA4 or Search Console baseline using the existing portal. Create an authorized pilot, review its five free organic-growth tasks, and record completion evidence after actual editorial work. Later imported observations are compared only with a non-overlapping period of equal duration for the same metric. GA4 sessions are all-channel; imported reports are not independently verified and a delta does not establish causation. The page never sends visits, publishes content, changes browser limits or calls analytics providers. Existing Browser QA and staging journeys remain separate. Run `python -m unittest discover -s tests -p test_organic_pilot.py -v` from `ztin-mvp` for the targeted regressions.
