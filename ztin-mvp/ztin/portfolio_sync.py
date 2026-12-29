@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 from . import browser_sessions, website_monitor
 from .warehouse import capture_snapshot
+from . import seo_intelligence
 from .advanced import ga4_snapshot, seo_snapshot
 
 DAY = 86400
@@ -203,6 +204,8 @@ def install(app, db, log, require_user, now, configured, credential_source, cred
                         c.execute("""INSERT INTO portfolio_search_reports(site_id,start,end,property,totals,created)
                            VALUES(?,?,?,?,?,?) ON CONFLICT(site_id,start,end) DO UPDATE SET property=excluded.property,totals=excluded.totals,created=excluded.created""",
                            (job["site_id"],st,en,job["reference"],json.dumps(report["totals"]),created))
+                    if job["provider"]=="Search Console":
+                        seo_intelligence.capture(c,job["site_id"],job["url"],job["reference"],st,en,report,created)
                     capture_snapshot(c,job["site_id"],job["provider"],job["url"],job["reference"],st,en,report,created,created)
                     log(c,t["account_id"],"portfolio_sync.saved",f"{job['provider']} report {st} to {en}")
                 finish(c,fresh,aid,result,done)
