@@ -13,7 +13,7 @@ Date: 2026-12-30. Based on V6.3. Scope: synthetic local SQLite fixtures only.
 - 16 targeted tests passed in 8.728 seconds: nine remediation tests, six prior diagnostics tests, one integrated navigation test.
 - Python compilation and JavaScript syntax checks passed.
 - Local Uvicorn HTTP smoke passed: health 200, signup 201, authenticated dashboard 200, all four existing CSS assets and new JS 200, API 200 (14 policies, production disabled). Confirmed exact stylesheet list matches V6.3 diagnostics.
-- Full regression suite initiated; final result not yet recorded.
+- Full regression suite: 211 tests passed in 130.142 seconds (exit code 0), with isolated database and external workers disabled.
 
 ## Limitations
 No real CMS adapter, production backup, staging website deployment, live AI request, actual SEO repair, crawling expansion, or visual browser verification. The staging document is deliberately synthetic and is not the site's actual source. No website publication or analytics calls. This is a rehearsal of governance and local transaction mechanics; production execution remains disabled. Owner approval is the existing account-level attestation and does not independently establish external ownership.
