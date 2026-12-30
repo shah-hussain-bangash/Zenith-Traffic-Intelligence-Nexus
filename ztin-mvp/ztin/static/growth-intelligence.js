@@ -1,6 +1,8 @@
 "use strict";
 const $=id=>document.getElementById(id),fmt=new Intl.NumberFormat();
 const labels={decline:"Click decline",opportunity:"Query opportunity",setup:"Setup",evidence:"Missing evidence",monitor:"Monitor"};
+const reviewLabels={review:"Review suggested",no_flags:"No flags",missing_evidence:"Missing evidence"};
+const flagLabels={session_spike:"Session spike",search_clicks_not_increasing:"Search clicks not increasing",zero_search_clicks:"Zero observed search clicks"};
 let rows=[],page=0,reportEnd="",detailGeneration=0;
 function cell(tr,value){const td=document.createElement("td");td.textContent=value;tr.append(td);return td;}
 function number(n){return n===null||n===undefined?"—":fmt.format(n);}
@@ -14,8 +16,9 @@ function showQueue(){
  for(const r of filtered.slice(page*25,page*25+25)){
   const tr=document.createElement("tr");const name=cell(tr,r.name),domain=document.createElement("small");domain.textContent=r.url;name.append(domain);
   cell(tr,labels[r.priority]);cell(tr,r.evidence_score+"%");cell(tr,metric(r.current,"clicks"));cell(tr,change(r.click_change));cell(tr,metric(r.ga4,"sessions"));
+  const review=r.traffic_review;cell(tr,reviewLabels[review.state]+(review.flags.length?" · "+review.flags.map(f=>flagLabels[f]).join("; "):""));
   cell(tr,r.action);
-  const b=document.createElement("button");b.type="button";b.textContent="View queries";b.addEventListener("click",()=>loadDetails(r));cell(tr,"").append(b);$("queue").append(tr);
+  const b=document.createElement("button");b.type="button";b.textContent="View evidence";b.addEventListener("click",()=>loadDetails(r));cell(tr,"").append(b);$("queue").append(tr);
  }
  $("empty").hidden=filtered.length>0;$("page").textContent=filtered.length?((page*25+1)+"–"+Math.min(filtered.length,(page+1)*25)+" of "+filtered.length):"0 websites";$("prev").disabled=page===0;$("next").disabled=page>=pages-1;
 }
@@ -26,7 +29,7 @@ async function load(){
   const d=await get("/api/growth-intelligence?"+new URLSearchParams({end:$("end").value}));const p=d.period,s=d.summary;reportEnd=p.end;rows=d.sites;page=0;
   $("period-label").textContent=p.start+" – "+p.end+" · Previous: "+p.previous_start+" – "+p.previous_end;
   for(const [id,n] of [["count",s.websites],["complete",s.complete_evidence],["decline",s.priorities.decline],["opportunity",s.priorities.opportunity]])$(id).textContent=number(n);
-  showQueue();$("report").hidden=false;$("status").textContent=rows.length?"Weekly evidence loaded.":"No registered websites. Add authorized websites in the portfolio.";
+  showQueue();$("report").hidden=false;$("status").textContent=rows.length?"Weekly evidence loaded. "+number(s.traffic_review_count)+" site(s) flagged for traffic review.":"No registered websites. Add authorized websites in the portfolio.";
  }catch(e){$("status").textContent=e.message;}finally{$("load").disabled=false;}
 }
 async function loadDetails(row){
@@ -34,6 +37,7 @@ async function loadDetails(row){
  try{
   const d=await get("/api/growth-intelligence/site/"+row.id+"?"+new URLSearchParams({end:reportEnd}));if(generation!==detailGeneration)return;
   const s=d.site;$("coverage").textContent="Evidence coverage: "+s.evidence_score+"% · Current query detail: "+(s.detail_retrieved.current||"Unavailable")+" · Previous: "+(s.detail_retrieved.previous||"Unavailable");
+  const review=s.traffic_review;$("traffic-review").textContent=reviewLabels[review.state]+" · GA4 sessions: "+number(review.previous_sessions)+" → "+number(review.current_sessions)+" · Search clicks: "+number(review.previous_clicks)+" → "+number(review.current_clicks)+(review.flags.length?" · "+review.flags.map(f=>flagLabels[f]).join("; "):"")+(review.complete?"":" · Incomplete comparison evidence");$("traffic-note").textContent=review.note;
   $("keywords").replaceChildren();for(const r of s.keywords){const tr=document.createElement("tr"),a=r.current,b=r.previous;cell(tr,r.keyword);cell(tr,number(a?.clicks));cell(tr,number(b?.clicks));cell(tr,change(r.click_change));cell(tr,number(a?.impressions));cell(tr,percent(a?.ctr));cell(tr,percent(b?.ctr));cell(tr,change(r.position_improvement));cell(tr,r.recommendation||"—");$("keywords").append(tr);}
   $("detail").hidden=false;$("detail-status").textContent=s.keywords.length?s.keywords.length+" observed distinct queries in the bounded samples.":"No query rows available for these periods.";
   $("detail-title").scrollIntoView({block:"start"});
