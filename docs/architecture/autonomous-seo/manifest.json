@@ -1,0 +1,71 @@
+{
+  "design_date": "2026-12-30",
+  "scope": "design artifacts only",
+  "artifacts": [
+    {
+      "filename": "ZTIN-Autonomous-SEO-Architecture.drawio",
+      "bytes": 138060,
+      "sha256": "3152e7b28eaf358eb50d250df5355bfc22b1798f0885126022fa17994167cf6a"
+    },
+    {
+      "filename": "ZTIN-Architecture-Overview.png",
+      "bytes": 418315,
+      "sha256": "8342d77cae3230f561bdad3d1b341e478c30cbf530e740d8e93291c77d08a20c"
+    },
+    {
+      "filename": "graphics/00-platform-overview.svg",
+      "bytes": 11094,
+      "sha256": "8d7d46db5b1c0b8fc90265bec27b94640f89f2cd4ae2420b5de0b104daadc77b"
+    },
+    {
+      "filename": "graphics/01-master-architecture.svg",
+      "bytes": 18255,
+      "sha256": "a282837e4d7e92082f89ae316bc755268325b7ef70202a266c9ff6f7ec0ee9b9"
+    },
+    {
+      "filename": "graphics/02-website-onboarding.svg",
+      "bytes": 13077,
+      "sha256": "5b881a67439afcb3de5816b18aed6af65fb70ddb5d79649408c675b068ab7d67"
+    },
+    {
+      "filename": "graphics/03-collection-synchronization.svg",
+      "bytes": 14514,
+      "sha256": "4d07f7434d5badc12866b807b12281f4f94c19a28b5df3ef1672132db9698d05"
+    },
+    {
+      "filename": "graphics/04-agent-orchestration.svg",
+      "bytes": 16502,
+      "sha256": "ae58c7a397befcecadeae1f8451721217610bd474990e6f6b49476e88676781a"
+    },
+    {
+      "filename": "graphics/05-seo-issue-catalog.svg",
+      "bytes": 14327,
+      "sha256": "0dc45ab23e2221f6e1447d0e242824804efbad35cb69c86ef10c2aa8bdf4f9b1"
+    },
+    {
+      "filename": "graphics/06-approval-repairs.svg",
+      "bytes": 16480,
+      "sha256": "7dbefffd74f0c341b786d4aa6232a42fd7441c75f778eb02eb6a80db6de0b1c6"
+    },
+    {
+      "filename": "graphics/07-data-audit.svg",
+      "bytes": 15915,
+      "sha256": "b3611d01ddaa653a09e43ca2e1de1b58f5e132ad4a03f24e503fd73a761a1a14"
+    },
+    {
+      "filename": "graphics/08-learning-evaluation.svg",
+      "bytes": 12558,
+      "sha256": "f7b1d106c5420a1f118848eb2ec1fa9ca5adb17a9cd375e57e36131a40fd8c72"
+    },
+    {
+      "filename": "graphics/09-runtime-security.svg",
+      "bytes": 16683,
+      "sha256": "bdc0bd48982b4ab956932a1c15ac666c5da24cdc1649bc811f785c8f1c7fc85c"
+    },
+    {
+      "filename": "graphics/10-operations-roadmap.svg",
+      "bytes": 13020,
+      "sha256": "0b0a3558893a0ddbdef5de99a0a584185741b024f3e086710c69d9ca109264a9"
+    }
+  ]
+}

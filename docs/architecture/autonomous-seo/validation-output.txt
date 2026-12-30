@@ -1,0 +1,37 @@
+SHA-256 and byte count OK: ZTIN-Autonomous-SEO-Architecture.drawio
+SHA-256 and byte count OK: ZTIN-Architecture-Overview.png
+SHA-256 and byte count OK: graphics/00-platform-overview.svg
+SHA-256 and byte count OK: graphics/01-master-architecture.svg
+SHA-256 and byte count OK: graphics/02-website-onboarding.svg
+SHA-256 and byte count OK: graphics/03-collection-synchronization.svg
+SHA-256 and byte count OK: graphics/04-agent-orchestration.svg
+SHA-256 and byte count OK: graphics/05-seo-issue-catalog.svg
+SHA-256 and byte count OK: graphics/06-approval-repairs.svg
+SHA-256 and byte count OK: graphics/07-data-audit.svg
+SHA-256 and byte count OK: graphics/08-learning-evaluation.svg
+SHA-256 and byte count OK: graphics/09-runtime-security.svg
+SHA-256 and byte count OK: graphics/10-operations-roadmap.svg
+Diagram OK: 01 Master architecture 36 cells
+Diagram OK: 02 Website onboarding 27 cells
+Diagram OK: 03 Collection & synchronization 31 cells
+Diagram OK: 04 Agent orchestration 36 cells
+Diagram OK: 05 SEO issue catalog 29 cells
+Diagram OK: 06 Approval & repairs 34 cells
+Diagram OK: 07 Data & audit 34 cells
+Diagram OK: 08 Learning & evaluation 26 cells
+Diagram OK: 09 Runtime & security 35 cells
+Diagram OK: 10 Operations & roadmap 27 cells
+PNG dimensions OK: 1616 2791
+Issue catalogue OK: 63 distinct sequential entries
+SVG parsed: 00-platform-overview.svg
+SVG parsed: 01-master-architecture.svg
+SVG parsed: 02-website-onboarding.svg
+SVG parsed: 03-collection-synchronization.svg
+SVG parsed: 04-agent-orchestration.svg
+SVG parsed: 05-seo-issue-catalog.svg
+SVG parsed: 06-approval-repairs.svg
+SVG parsed: 07-data-audit.svg
+SVG parsed: 08-learning-evaluation.svg
+SVG parsed: 09-runtime-security.svg
+SVG parsed: 10-operations-roadmap.svg
+PASS: design artifacts only; no live SEO, repair or provider behavior tested.

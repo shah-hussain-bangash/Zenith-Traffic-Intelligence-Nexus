@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="780" viewBox="0 0 1200 780" role="img" aria-label="ZTIN autonomous SEO architecture overview">
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 z" fill="#52677C"/></marker></defs>
+<rect width="1200" height="780" rx="20" fill="#F6F8FC"/>
+<rect x="0" y="0" width="1200" height="115" rx="20" fill="#18364F"/>
+<rect x="0" y="85" width="1200" height="30" fill="#18364F"/>
+<text x="35" y="45" font-family="DejaVu Sans,Arial,sans-serif" font-size="32" font-weight="bold" fill="#FFFFFF" text-anchor="start">ZTIN | Autonomous AI SEO platform</text>
+<text x="35" y="79" font-family="DejaVu Sans,Arial,sans-serif" font-size="17" font-weight="normal" fill="#DCE8F5" text-anchor="start">Architecture proposal • 320+ website target • read-only by default</text>
+<text x="35" y="150" font-family="DejaVu Sans,Arial,sans-serif" font-size="15" font-weight="bold" fill="#52677C" text-anchor="start">1   COLLECT AND REASON</text>
+<rect x="35" y="169" width="254" height="100" rx="12" fill="#E4EEF8" stroke="#315B80" stroke-width="1.5"/>
+<text x="51" y="198" font-family="DejaVu Sans,Arial,sans-serif" font-size="17" font-weight="bold" fill="#16324B" text-anchor="start">Website registry</text>
+<text x="51" y="224" font-family="DejaVu Sans,Arial,sans-serif" font-size="14" font-weight="normal" fill="#354B60" text-anchor="start">WordPress · ChatGPT Sites</text>
+<text x="51" y="245" font-family="DejaVu Sans,Arial,sans-serif" font-size="14" font-weight="normal" fill="#354B60" text-anchor="start">Custom sites · verified scope</text>
+<rect x="327" y="169" width="254" height="100" rx="12" fill="#E4EEF8" stroke="#315B80" stroke-width="1.5"/>
+<text x="343" y="198" font-family="DejaVu Sans,Arial,sans-serif" font-size="17" font-weight="bold" fill="#16324B" text-anchor="start">Read workers</text>
+<text x="343" y="224" font-family="DejaVu Sans,Arial,sans-serif" font-size="14" font-weight="normal" fill="#354B60" text-anchor="start">GA4 · Search Console</text>
+<text x="343" y="245" font-family="DejaVu Sans,Arial,sans-serif" font-size="14" font-weight="normal" fill="#354B60" text-anchor="start">Crawler · browser · DNS/SSL</text>
+<rect x="619" y="169" width="254" height="100" rx="12" fill="#E9E8FA" stroke="#6650A4" stroke-width="1.5"/>
+<text x="635" y="198" font-family="DejaVu Sans,Arial,sans-serif" font-size="17" font-weight="bold" fill="#16324B" text-anchor="start">Evidence warehouse</text>
+<text x="635" y="224" font-family="DejaVu Sans,Arial,sans-serif" font-size="14" font-weight="normal" fill="#354B60" text-anchor="start">Source, date and scope</text>
+<text x="635" y="245" font-family="DejaVu Sans,Arial,sans-serif" font-size="14" font-weight="normal" fill="#354B60" text-anchor="start">Separate synthetic QA</text>
+<rect x="911" y="169" width="254" height="100" rx="12" fill="#DDF4F0" stroke="#13786F" stroke-width="1.5"/>
+<text x="927" y="198" font-family="DejaVu Sans,Arial,sans-serif" font-size="17" font-weight="bold" fill="#16324B" text-anchor="start">AI supervisor</text>
+<text x="927" y="224" font-family="DejaVu Sans,Arial,sans-serif" font-size="14" font-weight="normal" fill="#354B60" text-anchor="start">18 logical agent roles</text>
+<text x="927" y="245" font-family="DejaVu Sans,Arial,sans-serif" font-size="14" font-weight="normal" fill="#354B60" text-anchor="start">Grounded repair proposals</text>
+<path d="M294 219 L321 219" stroke="#52677C" stroke-width="2" fill="none" marker-end="url(#a)"/>
+<path d="M586 219 L613 219" stroke="#52677C" stroke-width="2" fill="none" marker-end="url(#a)"/>
+<path d="M878 219 L905 219" stroke="#52677C" stroke-width="2" fill="none" marker-end="url(#a)"/>
+<text x="35" y="310" font-family="DejaVu Sans,Arial,sans-serif" font-size="15" font-weight="bold" fill="#52677C" text-anchor="start">2   GOVERN AND EXECUTE</text>
+<rect x="35" y="329" width="254" height="100" rx="12" fill="#E5F3E6" stroke="#37834A" stroke-width="1.5"/>
+<text x="51" y="358" font-family="DejaVu Sans,Arial,sans-serif" font-size="17" font-weight="bold" fill="#16324B" text-anchor="start">Verify and recover</text>
+<text x="51" y="384" font-family="DejaVu Sans,Arial,sans-serif" font-size="14" font-weight="normal" fill="#354B60" text-anchor="start">Compare before/after</text>
+<text x="51" y="405" font-family="DejaVu Sans,Arial,sans-serif" font-size="14" font-weight="normal" fill="#354B60" text-anchor="start">Rollback if checks fail</text>
+<rect x="327" y="329" width="254" height="100" rx="12" fill="#DDF4F0" stroke="#13786F" stroke-width="1.5"/>
+<text x="343" y="358" font-family="DejaVu Sans,Arial,sans-serif" font-size="17" font-weight="bold" fill="#16324B" text-anchor="start">Approved repair</text>
+<text x="343" y="384" font-family="DejaVu Sans,Arial,sans-serif" font-size="14" font-weight="normal" fill="#354B60" text-anchor="start">Backup · staged change</text>
+<text x="343" y="405" font-family="DejaVu Sans,Arial,sans-serif" font-size="14" font-weight="normal" fill="#354B60" text-anchor="start">Least-privilege adapter</text>
+<rect x="619" y="329" width="254" height="100" rx="12" fill="#FFF0D1" stroke="#A66414" stroke-width="1.5"/>
+<text x="635" y="358" font-family="DejaVu Sans,Arial,sans-serif" font-size="17" font-weight="bold" fill="#16324B" text-anchor="start">Owner approval</text>
+<text x="635" y="384" font-family="DejaVu Sans,Arial,sans-serif" font-size="14" font-weight="normal" fill="#354B60" text-anchor="start">Required for higher risk</text>
+<text x="635" y="405" font-family="DejaVu Sans,Arial,sans-serif" font-size="14" font-weight="normal" fill="#354B60" text-anchor="start">Reject or expire = no write</text>
+<rect x="911" y="329" width="254" height="100" rx="12" fill="#FFF0D1" stroke="#A66414" stroke-width="1.5"/>
+<text x="927" y="358" font-family="DejaVu Sans,Arial,sans-serif" font-size="17" font-weight="bold" fill="#16324B" text-anchor="start">Policy / risk gate</text>
+<text x="927" y="384" font-family="DejaVu Sans,Arial,sans-serif" font-size="14" font-weight="normal" fill="#354B60" text-anchor="start">Exact action + permissions</text>
+<text x="927" y="405" font-family="DejaVu Sans,Arial,sans-serif" font-size="14" font-weight="normal" fill="#354B60" text-anchor="start">Allowlist or approval</text>
+<path d="M1038 274 L1038 322" stroke="#52677C" stroke-width="2" fill="none" marker-end="url(#a)"/>
+<path d="M906 379 L878 379" stroke="#52677C" stroke-width="2" fill="none" marker-end="url(#a)"/>
+<path d="M614 379 L586 379" stroke="#52677C" stroke-width="2" fill="none" marker-end="url(#a)"/>
+<path d="M322 379 L294 379" stroke="#52677C" stroke-width="2" fill="none" marker-end="url(#a)"/>
+<text x="35" y="470" font-family="DejaVu Sans,Arial,sans-serif" font-size="15" font-weight="bold" fill="#52677C" text-anchor="start">3   RECORD AND LEARN</text>
+<rect x="35" y="489" width="254" height="100" rx="12" fill="#E9E8FA" stroke="#6650A4" stroke-width="1.5"/>
+<text x="51" y="518" font-family="DejaVu Sans,Arial,sans-serif" font-size="17" font-weight="bold" fill="#16324B" text-anchor="start">Daily audit history</text>
+<text x="51" y="544" font-family="DejaVu Sans,Arial,sans-serif" font-size="14" font-weight="normal" fill="#354B60" text-anchor="start">New · fixed · pending</text>
+<text x="51" y="565" font-family="DejaVu Sans,Arial,sans-serif" font-size="14" font-weight="normal" fill="#354B60" text-anchor="start">Failed · rolled back</text>
+<rect x="327" y="489" width="254" height="100" rx="12" fill="#E9E8FA" stroke="#6650A4" stroke-width="1.5"/>
+<text x="343" y="518" font-family="DejaVu Sans,Arial,sans-serif" font-size="17" font-weight="bold" fill="#16324B" text-anchor="start">Reviewed learning</text>
+<text x="343" y="544" font-family="DejaVu Sans,Arial,sans-serif" font-size="14" font-weight="normal" fill="#354B60" text-anchor="start">Verified case retrieval</text>
+<text x="343" y="565" font-family="DejaVu Sans,Arial,sans-serif" font-size="14" font-weight="normal" fill="#354B60" text-anchor="start">Versioned playbooks</text>
+<rect x="619" y="489" width="254" height="100" rx="12" fill="#E5F3E6" stroke="#37834A" stroke-width="1.5"/>
+<text x="635" y="518" font-family="DejaVu Sans,Arial,sans-serif" font-size="17" font-weight="bold" fill="#16324B" text-anchor="start">Owner dashboard</text>
+<text x="635" y="544" font-family="DejaVu Sans,Arial,sans-serif" font-size="14" font-weight="normal" fill="#354B60" text-anchor="start">Approvals · evidence</text>
+<text x="635" y="565" font-family="DejaVu Sans,Arial,sans-serif" font-size="14" font-weight="normal" fill="#354B60" text-anchor="start">Genuine SEO metrics</text>
+<rect x="911" y="489" width="254" height="100" rx="12" fill="#E4EEF8" stroke="#315B80" stroke-width="1.5"/>
+<text x="927" y="518" font-family="DejaVu Sans,Arial,sans-serif" font-size="17" font-weight="bold" fill="#16324B" text-anchor="start">Acceptance gates</text>
+<text x="927" y="544" font-family="DejaVu Sans,Arial,sans-serif" font-size="14" font-weight="normal" fill="#354B60" text-anchor="start">Staging · quota · safety</text>
+<text x="927" y="565" font-family="DejaVu Sans,Arial,sans-serif" font-size="14" font-weight="normal" fill="#354B60" text-anchor="start">Measured scale and recovery</text>
+<path d="M269 434 L269 482" stroke="#52677C" stroke-width="2" fill="none" marker-end="url(#a)"/>
+<path d="M294 539 L321 539" stroke="#52677C" stroke-width="2" fill="none" marker-end="url(#a)"/>
+<path d="M586 539 L613 539" stroke="#52677C" stroke-width="2" fill="none" marker-end="url(#a)"/>
+<path d="M878 539 L905 539" stroke="#52677C" stroke-width="2" fill="none" marker-end="url(#a)"/>
+<rect x="35" y="625" width="1130" height="115" rx="14" fill="#FFFFFF" stroke="#CCD6E0"/>
+<text x="55" y="654" font-family="DejaVu Sans,Arial,sans-serif" font-size="14" font-weight="bold" fill="#52677C" text-anchor="start">DESIGN SCOPE</text>
+<text x="55" y="695" font-family="DejaVu Sans,Arial,sans-serif" font-size="30" font-weight="bold" fill="#13786F" text-anchor="start">10</text>
+<text x="55" y="720" font-family="DejaVu Sans,Arial,sans-serif" font-size="15" font-weight="normal" fill="#354B60" text-anchor="start">Architecture views</text>
+<text x="333" y="695" font-family="DejaVu Sans,Arial,sans-serif" font-size="30" font-weight="bold" fill="#13786F" text-anchor="start">48</text>
+<text x="333" y="720" font-family="DejaVu Sans,Arial,sans-serif" font-size="15" font-weight="normal" fill="#354B60" text-anchor="start">Workflow steps</text>
+<text x="611" y="695" font-family="DejaVu Sans,Arial,sans-serif" font-size="30" font-weight="bold" fill="#13786F" text-anchor="start">63</text>
+<text x="611" y="720" font-family="DejaVu Sans,Arial,sans-serif" font-size="15" font-weight="normal" fill="#354B60" text-anchor="start">Proposed issue checks</text>
+<text x="889" y="695" font-family="DejaVu Sans,Arial,sans-serif" font-size="30" font-weight="bold" fill="#13786F" text-anchor="start">18</text>
+<text x="889" y="720" font-family="DejaVu Sans,Arial,sans-serif" font-size="15" font-weight="normal" fill="#354B60" text-anchor="start">Logical AI roles</text>
+</svg>

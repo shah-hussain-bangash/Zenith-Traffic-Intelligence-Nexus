@@ -10,6 +10,14 @@ ZTIN brings website records, source-labelled analytics, report synchronization, 
 
 [Run locally](ztin-mvp/README.md) · [Detailed setup](ztin-mvp/SETUP-LOCAL.md) · [Verification baseline](docs/verification/step-01-ci-baseline.md)
 
+## Autonomous SEO architecture — visual overview
+
+![ZTIN autonomous AI SEO architecture proposal](docs/architecture/autonomous-seo/graphics/00-platform-overview.svg)
+
+[Explore all 11 architecture graphics](docs/architecture/autonomous-seo/graphics/README.md) · [Editable Draw.io source](docs/architecture/autonomous-seo/ZTIN-Autonomous-SEO-Architecture.drawio)
+
+The graphic represents the proposed V6.1–V8.0 design, not the current local MVP's implemented capabilities.
+
 ## What is implemented
 
 | Area | Current implementation | Verification boundary |
@@ -163,3 +171,10 @@ Read-only weekly action queue, evidence coverage score, paired observed query pe
 ### V4.7 Portfolio onboarding
 
 Bulk CSV preview and confirmed mapping for up to 500 authorized websites; preserves existing references and blocks mismatched or QA destinations. Readiness distinguishes references, local credentials, scheduled reporting and saved weekly evidence. Open `/portfolio-onboarding`; see `ztin-mvp/SETUP-LOCAL.md`. Uses existing bounded read-only synchronization; no provider writes or simulated traffic.
+
+
+## Autonomous AI SEO — architecture evidence (proposed V6.1–V8.0)
+
+[Complete architecture evidence pack](docs/architecture/autonomous-seo/README.md) · [Editable Draw.io architecture](docs/architecture/autonomous-seo/ZTIN-Autonomous-SEO-Architecture.drawio) · [63-issue catalogue](docs/architecture/autonomous-seo/seo-issue-catalogue.md) · [Acceptance roadmap](docs/architecture/autonomous-seo/implementation-roadmap.md)
+
+The design targets authorized monitoring and governed remediation across 320+ websites. It contains ten architecture diagrams, 48 workflow steps, 63 candidate SEO checks and offline artifact verification. It is **not a claim of implemented autonomous remediation, production-scale operation, ranking improvements or traffic increases**.
