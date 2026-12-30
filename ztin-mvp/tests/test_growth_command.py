@@ -96,6 +96,19 @@ class GrowthCommandTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(d["summary"]["search_ready"],0)
         self.assertTrue(all(s["search"]["current"]["values"] is None for s in d["sites"]))
 
+    async def test_performance_report_snapshot_real_portfolio(self):
+        self.save(self.sid,"example.org",self.start,self.end,{"clicks":0,"impressions":50})
+        r=await self.client.post("/api/performance-reports",json={"days":7,"end":str(self.end)})
+        self.assertEqual(r.status_code,201,r.text)
+        path="/api/performance-reports/"+str(r.json()["id"])
+        data=(await self.client.get(path)).json()["payload"]
+        self.assertEqual(data["summary"]["websites"],1)
+        self.assertEqual(data["sites"][0]["search"]["current"]["values"]["clicks"],0)
+        self.assertEqual((await self.other.get(path)).status_code,404)
+        self.assertEqual((await self.client.get(path+"/csv")).status_code,200)
+        self.assertEqual((await self.client.get("/performance-reports")).status_code,200)
+        self.assertEqual((await self.client.get("/static/performance-reports.js")).status_code,200)
+
     async def test_auth_and_validation(self):
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=self.app),base_url="http://testserver") as c:
             r=await c.get("/growth-command")
