@@ -55,4 +55,5 @@ async function loadDetails(row){
 }
 $("recommendation-filter").addEventListener("change",showRecommendations);$("recommendation-dimension").addEventListener("change",showRecommendations);
 const now=Date.now();$("end").max=new Date(now-86400000).toISOString().slice(0,10);$("end").value=new Date(now-3*86400000).toISOString().slice(0,10);
+const requestedEnd=new URLSearchParams(location.search).get("end");if(requestedEnd&&/^\d{4}-\d{2}-\d{2}$/.test(requestedEnd)&&requestedEnd<=$("end").max&&requestedEnd>="2001-01-14"){$("end").value=requestedEnd;if(!$("end").value)$("end").value=new Date(now-3*86400000).toISOString().slice(0,10);}
 $("period").addEventListener("submit",e=>{e.preventDefault();load();});$("search").addEventListener("input",()=>{page=0;showQueue();});$("filter").addEventListener("change",()=>{page=0;showQueue();});$("prev").addEventListener("click",()=>{page--;showQueue();});$("next").addEventListener("click",()=>{page++;showQueue();});load();
