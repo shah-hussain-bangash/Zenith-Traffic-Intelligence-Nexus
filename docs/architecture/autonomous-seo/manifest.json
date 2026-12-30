@@ -1,0 +1,16 @@
+{
+  "design_date": "2026-12-30",
+  "scope": "design artifacts only",
+  "artifacts": [
+    {
+      "filename": "ZTIN-Autonomous-SEO-Architecture.drawio",
+      "bytes": 138060,
+      "sha256": "3152e7b28eaf358eb50d250df5355bfc22b1798f0885126022fa17994167cf6a"
+    },
+    {
+      "filename": "ZTIN-Architecture-Overview.png",
+      "bytes": 418315,
+      "sha256": "8342d77cae3230f561bdad3d1b341e478c30cbf530e740d8e93291c77d08a20c"
+    }
+  ]
+}
