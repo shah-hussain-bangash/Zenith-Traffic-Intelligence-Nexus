@@ -71,6 +71,11 @@ class OrganicPilotTest(unittest.IsolatedAsyncioTestCase):
         with fixture_connection(Path(self.tmp.name)/"test.db") as c:
             self.assertEqual(capture(c,self.site,"Search Console","https://"+host,"sc-domain:"+host,
                                      start,end,report,stamp,stamp),"added")
+        rec=await self.client.get("/api/organic-campaigns/recommendation",params={"site_id":self.site,"start":str(today),"baseline_end":end,"days":7,"uplift":10})
+        self.assertEqual(rec.status_code,200,rec.text)
+        self.assertEqual(rec.json()["reason"],"impressions_without_clicks")
+        self.assertEqual(rec.json()["draft"]["target"],0)
+        self.assertEqual((await self.client.get("/api/organic-campaigns")).json()["total"],0)
         payload={"site_id":self.site,"name":"Content plan","channel":"content","objective":"Review page content",
                  "metric":"clicks","start":str(today),"days":7,"baseline_end":end,"target":5,"authorized":True}
         r=await self.client.post("/api/organic-campaigns",json=payload)

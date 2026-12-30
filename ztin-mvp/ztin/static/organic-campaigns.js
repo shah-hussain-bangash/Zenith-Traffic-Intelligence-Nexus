@@ -21,8 +21,34 @@ async function detail(id){const g=++generation;selected=null;$("detail").hidden=
  $("detail-result").textContent="Outcome: "+outcome(c)+(c.measurement.state==="ready"?" · Change "+num(c.measurement.delta)+" · Retrieved "+c.measurement.retrieved:"")+" · "+d.note;
  $("activate").hidden=c.state!=="draft"||today>c.start||c.measurement.state==="scope_changed";$("cancel").hidden=c.state==="cancelled"||(c.state==="active"&&today>c.end);$("work-form").hidden=c.measurement.state!=="in_progress";$("work").replaceChildren();for(const w of c.work){const li=document.createElement("li");li.textContent=w.created+" · "+w.evidence;$("work").append(li);}$("detail-status").textContent="";$("detail").hidden=false;$("detail").scrollIntoView({block:"start"});}catch(e){if(g===generation)$("status").textContent=e.message;}}
 async function decide(action){if(!selected||!window.confirm(action==="activate"?"Confirm this reviewed plan? No traffic or publishing actions will be sent.":"Cancel this campaign?"))return;const id=selected;try{await request("/api/organic-campaigns/"+id+"/decision",{action,confirm:true});await load();await detail(id);}catch(e){$("detail-status").textContent=e.message;}}
+let suggestion=null,suggestionSeq=0;
+function invalidateSuggestion(){suggestion=null;suggestionSeq++;$("apply-suggestion").disabled=true;$("suggest").disabled=false;$("suggest-status").textContent="";$("suggest-tasks").replaceChildren();}
+for(const id of ["site","start","days","baseline","uplift"])$(id).addEventListener("input",invalidateSuggestion);
+$("suggest").addEventListener("click",async()=>{
+ invalidateSuggestion();const seq=suggestionSeq;
+ const uplift=$("uplift").valueAsNumber;
+ if(!Number.isInteger(uplift)||uplift<0||uplift>50){$("suggest-status").textContent="Choose an integer goal from 0 to 50 percent.";return;}
+ $("suggest").disabled=true;$("suggest-status").textContent="Reading archived evidence…";
+ try{
+  const d=await request("/api/organic-campaigns/recommendation?"+new URLSearchParams({site_id:$("site").value,start:$("start").value,days:$("days").value,baseline_end:$("baseline").value,uplift:String(uplift)}));
+  if(seq!==suggestionSeq)return;
+  if(d.state!=="ready"){$("suggest-status").textContent="Suggestion unavailable: "+textState(d.state)+". Synchronize and archive the exact baseline first.";return;}
+  suggestion=d;
+  $("suggest-status").textContent=textState(d.reason)+" · Baseline: "+num(d.current.clicks)+" clicks / "+num(d.current.impressions)+" impressions"+(d.previous?" · Prior: "+num(d.previous.clicks)+" clicks / "+num(d.previous.impressions)+" impressions":" · Comparison unavailable")+" · Goal: "+num(d.draft.target)+" "+d.draft.metric+(d.zero_baseline?" (zero baseline; review the goal manually)":"")+(d.target_capped?" (maximum permitted target)":"")+(d.overlapping_campaigns?" · "+d.overlapping_campaigns+" overlapping campaign(s); review before saving.":"");
+  for(const task of d.checklist){const li=document.createElement("li");li.textContent=task;$("suggest-tasks").append(li);}
+  $("apply-suggestion").disabled=false;
+ }catch(e){if(seq===suggestionSeq)$("suggest-status").textContent=e.message;}finally{if(seq===suggestionSeq)$("suggest").disabled=false;}
+});
+$("apply-suggestion").addEventListener("click",()=>{
+ if(!suggestion)return;
+ for(const k of ["name","channel","metric","target","objective"])$(k).value=suggestion.draft[k];
+ $("authorized").checked=false;
+ $("suggest-status").textContent="Draft fields filled for review. Verify the goal and overlapping work, then approve and save. Baseline evidence is checked again on save.";
+ $("apply-suggestion").disabled=true;
+});
 $("create").addEventListener("submit",async e=>{e.preventDefault();$("create-submit").disabled=true;try{const d=await request("/api/organic-campaigns",{site_id:Number($("site").value),name:$("name").value,channel:$("channel").value,objective:$("objective").value,metric:$("metric").value,start:$("start").value,days:Number($("days").value),baseline_end:$("baseline").value,target:Number($("target").value),authorized:$("authorized").checked});$("create-status").textContent="Draft saved.";offset=0;await load();await detail(d.id);}catch(e){$("create-status").textContent=e.message;}finally{$("create-submit").disabled=!$("site").options.length;}});
 $("work-form").addEventListener("submit",async e=>{e.preventDefault();if(!selected)return;const id=selected;try{await request("/api/organic-campaigns/"+id+"/work",{evidence:$("work-evidence").value});$("work-evidence").value="";await load();await detail(id);}catch(e){$("detail-status").textContent=e.message;}});
 $("activate").addEventListener("click",()=>decide("activate"));$("cancel").addEventListener("click",()=>decide("cancel"));
 for(const k of ["days","start","baseline"])$(k).addEventListener("change",dates);
-$("refresh").addEventListener("click",load);$("prev").addEventListener("click",()=>{offset=Math.max(0,offset-limit);load();});$("next").addEventListener("click",()=>{offset+=limit;load();});load();
+$("refresh").addEventListener("click",()=>{invalidateSuggestion();load();});$("prev").addEventListener("click",()=>{offset=Math.max(0,offset-limit);load();});$("next").addEventListener("click",()=>{offset+=limit;load();});load();
+

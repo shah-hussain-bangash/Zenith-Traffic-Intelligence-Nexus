@@ -1,4 +1,5 @@
 """Editorial campaign planning with exact, scoped Search Console evidence."""
+import math
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Literal
@@ -57,6 +58,65 @@ def progress(baseline, target, observed):
     return {"state":"ready","value":value,"delta":value-baseline,
             "target_met":value>=target,"retrieved":observed["retrieved"]}
 
+
+
+def campaign_recommendation(current, prior, uplift):
+    """Deterministic editorial guidance; never predicts audience or sends traffic."""
+    def counts(record):
+        if record["state"]!="ready":
+            return None
+        values=record["values"]
+        if not isinstance(values,dict):return None
+        pair=[]
+        for k in ("clicks","impressions"):
+            v=values.get(k)
+            if isinstance(v,bool) or not isinstance(v,(int,float)) or not math.isfinite(v) or not 0<=v<=10**12 or int(v)!=v:
+                return None
+            pair.append(int(v))
+        if pair[0]>pair[1]:return None
+        return tuple(pair)
+    cur=counts(current);old=counts(prior)
+    if cur is None:
+        return {"state":current["state"] if current["state"]!="ready" else "invalid_evidence","draft":None}
+    clicks,impressions=cur
+    if impressions==0:
+        reason="no_observed_visibility";metric="impressions";channel="technical_seo"
+        title="Search visibility review"
+        tasks=["Check Search Console indexing and sitemap reports for relevant pages.",
+               "Review canonical URLs, crawl access and useful content coverage.",
+               "Document verified fixes and recheck after the campaign."]
+    elif clicks==0:
+        reason="impressions_without_clicks";metric="clicks";channel="content"
+        title="Search result relevance review"
+        tasks=["Inspect observed queries and landing pages in Search Console.",
+               "Review titles, descriptions and content intent for accuracy.",
+               "Record approved improvements and monitor the exact comparison period."]
+    elif old and impressions<old[1]:
+        reason="impressions_declined";metric="impressions";channel="technical_seo"
+        title="Search visibility recovery review"
+        tasks=["Review indexing, sitemap, canonical and page availability reports.",
+               "Check whether affected pages lost query visibility; consider seasonality.",
+               "Document verified improvements and measure the subsequent period."]
+    elif old and clicks<old[0]:
+        reason="clicks_declined";metric="clicks";channel="content"
+        title="Organic click recovery review"
+        tasks=["Inspect queries and landing pages with declining clicks.",
+               "Review content usefulness, title accuracy and search intent.",
+               "Record approved editorial changes and compare actual clicks."]
+    else:
+        reason="maintain_or_explore" if old else "baseline_only"
+        metric="clicks";channel="internal_links";title="Organic content discovery review"
+        tasks=["Review existing useful content and relevant navigation.",
+               "Identify related pages where helpful internal links are missing.",
+               "Record approved edits and compare observed search results."]
+    baseline=clicks if metric=="clicks" else impressions
+    # Integer arithmetic avoids floating precision; uplift is an operator-selected goal.
+    target=min(10**12,(baseline*(100+uplift)+99)//100)
+    return {"state":"ready","reason":reason,"current":{"clicks":clicks,"impressions":impressions},
+            "previous":{"clicks":old[0],"impressions":old[1]} if old else None,
+            "draft":{"name":title,"channel":channel,"metric":metric,"target":target,
+                     "objective":" ".join(tasks)},"checklist":tasks,"zero_baseline":baseline==0,
+            "target_capped":baseline*(100+uplift)>10**14}
 
 def scope(c, sid):
     return c.execute("""SELECT s.id,s.name,s.url,COALESCE(p.search_property,'') AS ref
@@ -168,6 +228,33 @@ def install(app, db, site, log, require_user, now, observation):
                  str(item.baseline_end),obs["values"][item.metric],obs["retrieved"],str(item.start),str(end),item.target,stamp,stamp)).lastrowid
             log(c,user_id,"organic.campaign_created",str(cid))
             return {"id":cid,"state":"draft"}
+
+    @app.get("/api/organic-campaigns/recommendation")
+    async def organic_campaign_recommendation(site_id:int,start:date,baseline_end:date,
+            days:int=Query(7,ge=7,le=28),uplift:int=Query(0,ge=0,le=50),user_id:int=Depends(require_user)):
+        if days not in (7,14,28):raise HTTPException(422,"Choose 7, 14 or 28 days")
+        try:
+            baseline_start,end=ranges(start,days,baseline_end,today_utc())
+        except ValueError as exc:
+            raise HTTPException(422,str(exc)) from None
+        previous_end=baseline_start-timedelta(days=1)
+        previous_start=previous_end-timedelta(days=days-1)
+        with db() as c:
+            c.execute("BEGIN")
+            selected=site(c,site_id,user_id)
+            if selected["demo"]:raise HTTPException(409,"Demo sites are not eligible")
+            s=scope(c,site_id)
+            current=observation(c,s,"Search Console",s["ref"],baseline_start,baseline_end,("clicks","impressions"))
+            previous=observation(c,s,"Search Console",s["ref"],previous_start,previous_end,("clicks","impressions"))
+            suggestion=campaign_recommendation(current,previous,uplift)
+            overlapping=c.execute("""SELECT COUNT(*) FROM organic_campaign_plans
+                WHERE site_id=? AND state!='cancelled' AND start<=? AND end>=?""",(site_id,str(end),str(start))).fetchone()[0]
+            return JSONResponse({**suggestion,"site_id":site_id,"start":str(start),"end":str(end),
+                "baseline_start":str(baseline_start),"baseline_end":str(baseline_end),
+                "previous_start":str(previous_start),"previous_end":str(previous_end),
+                "baseline_retrieved":current["retrieved"],"previous_state":previous["state"],
+                "previous_retrieved":previous["retrieved"],"uplift_goal_percent":uplift,
+                "overlapping_campaigns":overlapping,"note":NOTE},headers={"Cache-Control":"no-store"})
 
     @app.get("/api/organic-campaigns/{cid}")
     async def organic_campaign_detail(cid:int,user_id:int=Depends(require_user)):

@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
-from ztin.organic_campaigns import install, ranges
+from ztin.organic_campaigns import install, ranges, campaign_recommendation
 
 
 class CampaignTests(unittest.IsolatedAsyncioTestCase):
@@ -59,6 +59,44 @@ class CampaignTests(unittest.IsolatedAsyncioTestCase):
 
     async def create(self,**changes):
         return await self.client.post("/api/organic-campaigns",json={**self.payload,**changes})
+
+    async def test_recommendation_scope_preview_and_goal(self):
+        params={"site_id":1,"start":"2026-12-30","baseline_end":"2026-12-26","days":7,"uplift":10}
+        path="/api/organic-campaigns/recommendation"
+        self.assertEqual((await self.client.get(path,params=params)).json()["state"],"missing")
+        self.evidence[(1,"sc-domain:example.org","2026-12-20","2026-12-26","clicks")]={"state":"ready","values":{"clicks":10,"impressions":100},"retrieved":"fixture"}
+        self.evidence[(1,"sc-domain:example.org","2026-12-13","2026-12-19","clicks")]={"state":"ready","values":{"clicks":20,"impressions":100},"retrieved":"prior"}
+        r=await self.client.get(path,params=params);self.assertEqual(r.status_code,200,r.text)
+        d=r.json();self.assertEqual(d["reason"],"clicks_declined")
+        self.assertEqual(d["draft"]["target"],11)
+        self.assertEqual(d["previous"]["clicks"],20)
+        self.assertEqual(d["overlapping_campaigns"],0)
+        self.assertEqual((await self.client.get("/api/organic-campaigns")).json()["total"],0)
+        self.assertEqual((await self.other.get(path,params=params)).status_code,404)
+        self.assertEqual((await self.anon.get(path,params=params)).status_code,401)
+        self.assertEqual((await self.client.get(path,params={**params,"site_id":3})).status_code,409)
+        self.assertEqual((await self.client.get(path,params={**params,"days":8})).status_code,422)
+        self.assertEqual((await self.client.get(path,params={**params,"uplift":51})).status_code,422)
+        # Existing draft is only created after the normal authorization.
+        self.assertEqual((await self.create(**d["draft"],authorized=False)).status_code,422)
+        self.assertEqual((await self.create(**d["draft"])).status_code,201)
+        self.assertEqual((await self.client.get(path,params=params)).json()["overlapping_campaigns"],1)
+
+    def test_recommendation_rules_no_forecasts(self):
+        def record(c,i):return {"state":"ready","values":{"clicks":c,"impressions":i}}
+        absent={"state":"missing","values":None}
+        self.assertEqual(campaign_recommendation(record(0,0),absent,10)["reason"],"no_observed_visibility")
+        zero=campaign_recommendation(record(0,50),absent,20)
+        self.assertEqual(zero["reason"],"impressions_without_clicks")
+        self.assertTrue(zero["zero_baseline"]);self.assertEqual(zero["draft"]["target"],0)
+        self.assertEqual(campaign_recommendation(record(5,40),record(4,50),0)["reason"],"impressions_declined")
+        self.assertEqual(campaign_recommendation(record(5,40),absent,0)["reason"],"baseline_only")
+        self.assertEqual(campaign_recommendation(record(5,40),record(5,40),0)["reason"],"maintain_or_explore")
+        self.assertIsNone(campaign_recommendation({"state":"limited","values":None},absent,0)["draft"])
+        self.assertEqual(campaign_recommendation(record(8,2),absent,0)["state"],"invalid_evidence")
+        self.assertEqual(campaign_recommendation(record(True,2),absent,0)["state"],"invalid_evidence")
+        cap=campaign_recommendation(record(10**12,10**12),absent,50)
+        self.assertTrue(cap["target_capped"]);self.assertEqual(cap["draft"]["target"],10**12)
 
     async def test_lifecycle_and_fixed_baseline(self):
         self.assertEqual((await self.create()).status_code,409)
@@ -126,3 +164,4 @@ class CampaignTests(unittest.IsolatedAsyncioTestCase):
         self.save("2026-12-30","2027-01-05",0)
         self.assertEqual((await self.client.get(path)).json()["campaign"]["measurement"]["value"],0)
         self.assertTrue((await self.client.get(path)).json()["campaign"]["measurement"]["target_met"])
+
