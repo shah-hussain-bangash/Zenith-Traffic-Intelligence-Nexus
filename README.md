@@ -198,3 +198,8 @@ The `/seo-diagnostics` workspace applies 14 versioned rules to authorized crawl 
 ### V6.4 — Governed SEO remediation rehearsal
 
 The `/seo-remediation` workspace retains the existing dashboard CSS and introduces exact-approval local synthetic repair rehearsals with risk policy, backup, validation, rollback and audit history. Three narrow editable fixture fields; WordPress, ChatGPT Sites and custom review profiles are not real CMS adapters. No production edits or publication. [Verification record](docs/verification/v6-4-seo-remediation.md).
+
+
+### V6.5 — Multi-website SEO monitoring
+
+The `/seo-monitoring` workspace adds owner-authorized recurring schedules, priorities, pause controls, observed-change notifications and rolling reports. Existing exact-host authorization, 20-job rolling daily global budget, one-per-host cooldown and two-page cap remain unchanged. Both operator flags must be enabled; no analytics or production editing. [Verification record](docs/verification/v6-5-seo-monitoring.md).

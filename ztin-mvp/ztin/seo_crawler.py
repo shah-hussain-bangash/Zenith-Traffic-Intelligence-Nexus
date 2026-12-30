@@ -253,7 +253,7 @@ def install(app,db,log,require_user):
             if not job:return False
             job=dict(job)
             scope=eligible(c,job["site_id"],job["account_id"],job["policy_version"])
-            if not scope or scope[0]["url"]!=job["url"] or scope[2]!=job["host"]:
+            if not scope or scope[0]["url"]!=job["url"] or scope[2]!=job["host"] or not app.state.seo_monitor_job_allowed(c,job["id"]):
                 c.execute("UPDATE seo_crawl_jobs SET state='blocked',finished=? WHERE id=?",(stamp,job["id"]));return True
             if c.execute("SELECT 1 FROM seo_crawl_jobs WHERE host=? AND started>? LIMIT 1",(job["host"],stamp-DAY)).fetchone():
                 c.execute("UPDATE seo_crawl_jobs SET state='blocked',finished=? WHERE id=?",(stamp,job["id"]));return True
@@ -263,7 +263,7 @@ def install(app,db,log,require_user):
             with db() as c:
                 row=c.execute("SELECT state,expires FROM seo_crawl_jobs WHERE id=?",(job["id"],)).fetchone()
                 scope=eligible(c,job["site_id"],job["account_id"],job["policy_version"])
-                return bool(row and row["state"]=="running" and row["expires"]>time.time() and scope and scope[0]["url"]==job["url"] and scope[2]==job["host"])
+                return bool(row and row["state"]=="running" and row["expires"]>time.time() and scope and scope[0]["url"]==job["url"] and scope[2]==job["host"] and app.state.seo_monitor_job_allowed(c,job["id"]))
         def save(path,r,fields):
             with db() as c:
                 c.execute("BEGIN IMMEDIATE")
@@ -359,6 +359,8 @@ def install(app,db,log,require_user):
 
     async def loop(stop):
         while not stop.is_set():
+            try:await run_in_threadpool(app.state.seo_monitor_tick)
+            except Exception:pass
             try:await run_in_threadpool(tick)
             except Exception:pass
             try:await asyncio.wait_for(stop.wait(),timeout=15)
@@ -374,3 +376,5 @@ def install(app,db,log,require_user):
     app.state.seo_crawler_startup=startup
     app.state.seo_crawler_shutdown=shutdown
     app.state.seo_crawler_tick=tick
+    app.state.seo_crawler_eligible=eligible
+    app.state.seo_crawler_maintenance=maintenance
