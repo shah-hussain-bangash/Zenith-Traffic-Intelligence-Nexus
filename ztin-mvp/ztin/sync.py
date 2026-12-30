@@ -354,7 +354,8 @@ def install(app,db,site,log,require_user,now):
             log(c,user_id,"sync.disabled",str(job_id))
         return {"disabled":True}
 
-    from . import portfolio_sync
+    from . import portfolio_sync, lead_intelligence
+    lead_intelligence.install(app,db,site,log,require_user,now,configured,credential_source,lambda *args:credential(*args),acquire,release)
     rich_tick=portfolio_sync.install(app,db,log,require_user,now,configured,credential_source,lambda *args:credential(*args),acquire,release)
 
     async def loop():
@@ -377,3 +378,4 @@ def install(app,db,site,log,require_user,now):
     app.state.sync_startup=startup
     app.state.sync_shutdown=shutdown
     app.state.sync_tick=process_one
+

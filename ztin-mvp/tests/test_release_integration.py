@@ -7,13 +7,14 @@ import unittest
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 import httpx
 from ztin.app import create_app
 from ztin.seo_intelligence import capture as capture_detail
 from ztin.warehouse import capture
 
-PAGES=("/growth-command","/portfolio-onboarding","/website-portfolio","/analytics-sync","/analytics-warehouse",
+PAGES=("/lead-intelligence","/growth-command","/portfolio-onboarding","/website-portfolio","/analytics-sync","/analytics-warehouse",
        "/growth-intelligence","/organic-campaigns","/performance-reports","/growth-assistant",
        "/qa-lab","/browser-journeys","/qa-observability")
 
@@ -92,3 +93,29 @@ class IntegratedRelease(unittest.IsolatedAsyncioTestCase):
         other=await self.account(restored_app,"isolation@example.org")
         self.assertEqual((await other.get(path)).status_code,404)
         self.assertEqual((await other.get("/api/growth-assistant",params={"site_id":self.sid})).status_code,404)
+
+    async def test_lead_scope_and_evidence(self):
+        self.evidence(self.end,20,100)
+        start=self.end-timedelta(days=6)
+        params={"site_id":self.sid,"start":str(start),"end":str(self.end)}
+        path="/api/lead-intelligence/report"
+        result=(await self.client.get(path,params=params)).json()
+        self.assertEqual(result["current"]["lead"]["state"],"missing")
+        self.assertEqual(result["current"]["ga4"]["values"]["sessions"],100)
+        self.assertEqual((await self.client.post("/api/lead-intelligence/pull",json={**params,"authorized":False})).status_code,422)
+        prefix=f"ZTIN_SITE_{self.sid}_GA4_"
+        with patch.dict("os.environ",{prefix+k:"fixture" for k in ("CLIENT_ID","CLIENT_SECRET","REFRESH_TOKEN")}), patch("ztin.sync.credential",return_value="fixture"), patch("ztin.lead_intelligence.read_event",return_value=("ready",0)) as read:
+            pulled=await self.client.post("/api/lead-intelligence/pull",json={**params,"authorized":True})
+            self.assertEqual(pulled.status_code,200,pulled.text)
+            self.assertEqual(pulled.json()["event_count"],0)
+            read.assert_called_once()
+        result=(await self.client.get(path,params=params)).json()
+        self.assertEqual(result["current"]["lead"]["event_count"],0)
+        self.assertIsNone(result["event_delta"])
+        other=await self.account(self.app,"other-lead@example.org")
+        self.assertEqual((await other.get(path,params=params)).status_code,404)
+        self.assertEqual((await other.post("/api/lead-intelligence/pull",json={**params,"authorized":True})).status_code,404)
+        with fixture_connection(self.path) as c:
+            c.execute("UPDATE site_profiles SET ga4_property='654321' WHERE site_id=?",(self.sid,))
+        result=(await self.client.get(path,params=params)).json()
+        self.assertEqual(result["current"]["lead"]["state"],"missing")

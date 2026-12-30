@@ -81,3 +81,8 @@ The application baseline `f619d14` passed **45 tests** on Python 3.12. [Hosted C
 The root [improvement plan](../README.md#step-by-step-improvement-plan) defines the next steps. Earlier version-by-version notes are retained in [Git history](https://github.com/shah-hussain-bangash/Zenith-Traffic-Intelligence-Nexus/blob/f619d1458918a1625965f7193158176bdc80a024/ztin-mvp/README.md).
 
 The chosen delivery target remains **local Docker**, with **Stripe sandbox**. Public hosting, live payments and enterprise operations are future scope.
+
+
+### V5.8 — Lead acquisition intelligence
+
+Open `/lead-intelligence` after signing in. Select an authorized, non-demo website and a completed period (up to 31 days). View existing exact-period GA4 sessions and Search Console counts from the warehouse; explicitly authorize a read-only GA4 Data API report to retrieve the standard `generate_lead` event count for the mapped property and hostname. Retrieve each comparison period separately. Limited and empty reports remain distinct from measured zero. This does not create lead events or traffic, infer unique leads, establish attribution, or verify CRM qualifications. Google credentials are configured locally as before; no secret is saved by this feature. The existing QA property exclusion uses `ZTIN_QA_GA4_PROPERTY_ID`.
