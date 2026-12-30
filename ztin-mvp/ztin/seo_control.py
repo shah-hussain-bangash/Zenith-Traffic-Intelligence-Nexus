@@ -1,5 +1,6 @@
 """V6.8 durable owner-reviewed local assessment queue; no network or website writes."""
 import json
+import os
 import time
 from typing import Literal
 
@@ -12,7 +13,7 @@ from .seo_agents import build, encode, fingerprint, WORKFLOW_VERSION
 from .seo_monitoring import STATIC, CSP
 
 NOTE = ("Manual run-next executes one due, owner-approved local evidence assessment in an atomic transaction. "
-        "Priority orders due tasks. No background worker, model calls, crawler scheduling, website changes or traffic. "
+        "Priority orders due tasks. Optional worker requires separate authorization. No model calls, crawler scheduling, website changes or traffic. "
         "Completion records an assessment, not a repair.")
 MAX_ATTEMPTS = 3
 ACTIVE_LIMIT = 100
@@ -136,7 +137,7 @@ def install(app,db,log,require_user):
             runs=[dict(r) for r in c.execute("SELECT id,snapshot_hash,created FROM seo_agent_runs WHERE account_id=? ORDER BY id DESC LIMIT 100",(user_id,))]
         return {"tasks":[dict(r) for r in rows[:limit]],"counts":{s:counts.get(s,0) for s in STATES},
                 "next_before":rows[limit-1]["id"] if len(rows)>limit else None,"runs":runs,"max_attempts":MAX_ATTEMPTS,
-                "active_limit":ACTIVE_LIMIT,"worker_enabled":False,"llm_enabled":False,"production_enabled":False,"note":NOTE}
+                "active_limit":ACTIVE_LIMIT,"worker_enabled":os.getenv("ZTIN_SEO_CONTROL_WORKER")=="1","llm_enabled":False,"production_enabled":False,"note":NOTE}
 
     @app.get("/api/seo-control/tasks/{task_id}")
     async def seo_control_detail(task_id:int,request:Request,user_id:int=Depends(require_user)):
@@ -196,6 +197,34 @@ def install(app,db,log,require_user):
             else:raise HTTPException(409,"Invalid transition or retry budget exhausted")
         return {"id":task_id,"state":after["state"],"revision":after["revision"]}
 
+    def execute_row(c,r,user_id):
+        # Caller owns the immediate transaction and selects an eligible task.
+        try:d=task_snapshot(r)
+        except HTTPException:
+            after=transition(c,r,"blocked","blocked","Task integrity failure")
+            return {"id":after["id"],"state":after["state"],"production_enabled":False}
+        if r["approved_by"]!=user_id or r["approved_hash"]!=r["task_hash"] or r["attempts"]>=MAX_ATTEMPTS:
+            after=transition(c,r,"blocked","blocked","Approval or attempt budget invalid")
+        else:
+            # Everything is local SQLite work; no external side effects and no orphaned running state.
+            c.execute("SAVEPOINT assessment")
+            try:
+                p=current(c,user_id,d)
+                if p is None:
+                    after=transition(c,r,"blocked","blocked","Evidence or authorization changed")
+                else:
+                    h=fingerprint(p);old=c.execute("SELECT id,payload FROM seo_agent_runs WHERE account_id=? AND snapshot_hash=?",(user_id,h)).fetchone()
+                    if old and old["payload"]!=encode(p):raise ValueError("Integrity")
+                    rid=old["id"] if old else c.execute("INSERT INTO seo_agent_runs(account_id,snapshot_hash,payload,created) VALUES(?,?,?,?)",(user_id,h,encode(p),int(time.time()))).lastrowid
+                    after=transition(c,r,"completed","completed","Local assessment recorded; no repair executed",attempts=r["attempts"]+1,result_run_id=rid)
+                c.execute("RELEASE assessment")
+            except Exception:
+                c.execute("ROLLBACK TO assessment");c.execute("RELEASE assessment")
+                after=transition(c,r,"failed","failed","Local assessment failed; owner retry required",attempts=r["attempts"]+1)
+        return {"id":after["id"],"state":after["state"],"attempts":after["attempts"],"result_run_id":after["result_run_id"],"production_enabled":False}
+
+    app.state.seo_control_execute_row=execute_row
+
     @app.post("/api/seo-control/run-next")
     async def seo_control_run_next(item:Execute,request:Request,user_id:int=Depends(require_user)):
         local_only(request)
@@ -205,26 +234,4 @@ def install(app,db,log,require_user):
             r=c.execute("""SELECT * FROM seo_control_tasks WHERE account_id=? AND state='queued' AND due<=?
                 ORDER BY CASE priority WHEN 'critical' THEN 0 WHEN 'high' THEN 1 ELSE 2 END,due,id LIMIT 1""",(user_id,int(time.time()))).fetchone()
             if not r:return {"state":"no_due_task","production_enabled":False}
-            try:d=task_snapshot(r)
-            except HTTPException:
-                after=transition(c,r,"blocked","blocked","Task integrity failure")
-                return {"id":after["id"],"state":after["state"],"production_enabled":False}
-            if r["approved_by"]!=user_id or r["approved_hash"]!=r["task_hash"] or r["attempts"]>=MAX_ATTEMPTS:
-                after=transition(c,r,"blocked","blocked","Approval or attempt budget invalid")
-            else:
-                # Everything is local SQLite work; no external side effects and no orphaned running state.
-                c.execute("SAVEPOINT assessment")
-                try:
-                    p=current(c,user_id,d)
-                    if p is None:
-                        after=transition(c,r,"blocked","blocked","Evidence or authorization changed")
-                    else:
-                        h=fingerprint(p);old=c.execute("SELECT id,payload FROM seo_agent_runs WHERE account_id=? AND snapshot_hash=?",(user_id,h)).fetchone()
-                        if old and old["payload"]!=encode(p):raise ValueError("Integrity")
-                        rid=old["id"] if old else c.execute("INSERT INTO seo_agent_runs(account_id,snapshot_hash,payload,created) VALUES(?,?,?,?)",(user_id,h,encode(p),int(time.time()))).lastrowid
-                        after=transition(c,r,"completed","completed","Local assessment recorded; no repair executed",attempts=r["attempts"]+1,result_run_id=rid)
-                    c.execute("RELEASE assessment")
-                except Exception:
-                    c.execute("ROLLBACK TO assessment");c.execute("RELEASE assessment")
-                    after=transition(c,r,"failed","failed","Local assessment failed; owner retry required",attempts=r["attempts"]+1)
-        return {"id":after["id"],"state":after["state"],"attempts":after["attempts"],"result_run_id":after["result_run_id"],"production_enabled":False}
+            return execute_row(c,r,user_id)

@@ -344,3 +344,7 @@ Open `http://127.0.0.1:8001/seo-agents` after sign-in. Select up to 20 owned sit
 ### V6.8 SEO agent control center
 
 After rebuilding and signing in, open `http://127.0.0.1:8001/seo-control`. Record a ready assessment in `/seo-agents`, load its site(s), select one site and its priority/delay, and create a task. Review the exact task and approve it separately. Use Run next due task to process one approved local assessment. Review the outcome and event trail. Failed tasks can be retried explicitly within the attempt limit; stale evidence requires a new assessment. No background worker or live AI execution is active.
+
+### V6.9 background assessment worker
+
+The new dashboard is `http://127.0.0.1:8001/seo-worker` after sign-in. By default, it reports operator disabled. To deliberately enable this local-only worker, edit the existing `.env.local` and add or update `ZTIN_SEO_CONTROL_WORKER=1` (do not overwrite other settings or secrets), then recreate the container using the existing Compose files. Create and approve an exact task in SEO Control, then enable background processing for 1, 4 or 24 hours in SEO Worker. Retry permission is optional. Inspect heartbeat, outcome and dispatch history; pause or allow consent to expire to stop future work. For the operator kill switch, set the variable to 0 and recreate the container. Existing manual assessment processing is unchanged. The worker does not schedule fresh crawls, create new tasks or execute production repairs.
