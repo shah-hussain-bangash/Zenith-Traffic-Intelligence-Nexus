@@ -11,7 +11,7 @@ Date: 2026-12-30. Based on V6.4. Offline fixtures only.
 ## Verification
 - 16 targeted tests passed in 15.417 seconds: nine new monitoring tests, six crawler regression tests, one integrated navigation test. Includes 320 registered synthetic records (one authorized schedule), budget, cooldown, pause/restart, priority, operator switches, worker integration via mock collection, cross-account access, and report transitions.
 - Python compile and JavaScript syntax checks passed. Local HTTP smoke: health 200, fixture signup 201, dashboard/JS/CSS 200, same four existing CSS references as remediation, monitoring/report APIs 200, operator disabled and limit 20.
-- Full regression suite initiated; final result not yet recorded.
+- Full regression suite: 220 tests passed in 156.543 seconds (exit code 0), with isolated database and external workers disabled.
 
 ## Limitations
 No live external crawling, analytics events, repair execution, external alerts, visual browser verification or actual 320-host throughput test. Monitoring requires separate opt-in and valid recurring authorization per site; daily due dates do not guarantee daily coverage. 320 distinct hosts require at least 16 rolling-day budgets even with no congestion. Registration capacity is distinct from production crawl capacity. At this stage, reports count recorded observations and plans, not unobserved issues, genuine visitors, ranking improvements or verified live repairs.
