@@ -7,7 +7,8 @@ from pathlib import Path
 from fastapi import Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
-from . import content_workflow
+from . import content_workflow, organic_campaigns
+from .growth_command import observation
 
 STATIC = Path(__file__).parent / "static"
 TASKS = {
@@ -74,6 +75,7 @@ def install(app, db, site, log, require_user, now):
         """)
 
     content_workflow.install(app, db, site, log, require_user, now)
+    organic_campaigns.install(app, db, site, log, require_user, now, observation)
 
     @app.get("/organic-pilots", include_in_schema=False)
     async def page(request: Request):
