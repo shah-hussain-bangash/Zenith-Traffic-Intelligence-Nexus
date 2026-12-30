@@ -183,3 +183,8 @@ The design targets authorized monitoring and governed remediation across 320+ we
 ### V6.1 — Autonomous SEO registry foundation
 
 The local `/seo-registry` workspace reuses the account-owned website portfolio and stores expiring owner attestations, declared platform, planned checks, priority, cadence and append-oriented history. Batches support up to 500 records with exact URL/version checks and atomic validation. [Verification record](docs/verification/v6-1-seo-registry.md). No independent ownership verification, crawls, automatic platform identification, AI execution or website writes are enabled in this milestone.
+
+
+### V6.2 — Bounded SEO evidence crawler
+
+The local `/seo-crawler` workspace adds owner-authorized one-shot crawl jobs and durable metadata observations. Default disabled; exact approved HTTPS host allowlist and active technical SEO attestation required. A maximum of 20 jobs per rolling day globally, one per hostname, and two HTML pages plus robots.txt per job. No scripts, analytics events, redirects or website repairs. [Verification record](docs/verification/v6-2-seo-crawler.md).
