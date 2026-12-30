@@ -102,7 +102,7 @@ def portfolio(c, user_id, end, days):
 
 def install(app, db, require_user):
     @app.get("/growth-command", include_in_schema=False)
-    async def page(request: Request):
+    async def growth_command_page(request: Request):
         try:
             await require_user(request)
         except HTTPException as exc:

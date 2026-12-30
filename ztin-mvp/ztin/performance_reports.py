@@ -171,7 +171,7 @@ def install(app,db,require_user,portfolio,now):
         return row
 
     @app.get("/performance-reports",include_in_schema=False)
-    async def page(request:Request):
+    async def performance_reports_page(request:Request):
         try:await require_user(request)
         except HTTPException as exc:
             if exc.status_code!=401:raise
@@ -180,7 +180,7 @@ def install(app,db,require_user,portfolio,now):
             headers={"Cache-Control":"no-store","Content-Security-Policy":"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"})
 
     @app.get("/api/performance-reports")
-    async def listing(offset:int=Query(0,ge=0),limit:int=Query(25,ge=1,le=100),user_id:int=Depends(require_user)):
+    async def performance_report_list(offset:int=Query(0,ge=0),limit:int=Query(25,ge=1,le=100),user_id:int=Depends(require_user)):
         with db() as c:
             total=c.execute("SELECT count(*) FROM performance_report_snapshots WHERE account_id=?",(user_id,)).fetchone()[0]
             rows=c.execute("SELECT id,days,end,source,created,payload FROM performance_report_snapshots WHERE account_id=? ORDER BY id DESC LIMIT ? OFFSET ?",(user_id,limit,offset)).fetchall()
@@ -191,7 +191,7 @@ def install(app,db,require_user,portfolio,now):
             return JSONResponse({"reports":reports,"total":total,"limit":MAX_SNAPSHOTS,"schedules":schedules,"today":str(utc_today()),"note":NOTE},headers={"Cache-Control":"no-store"})
 
     @app.post("/api/performance-reports",status_code=201)
-    async def generate(item:Generate,user_id:int=Depends(require_user)):
+    async def performance_report_generate(item:Generate,user_id:int=Depends(require_user)):
         try:validate_period(item.end,item.days,utc_today())
         except ValueError as exc:raise HTTPException(422,str(exc)) from None
         with db() as c:
@@ -201,7 +201,7 @@ def install(app,db,require_user,portfolio,now):
             return {"id":rid}
 
     @app.post("/api/performance-reports/schedule")
-    async def schedule(item:Schedule,user_id:int=Depends(require_user)):
+    async def performance_report_schedule(item:Schedule,user_id:int=Depends(require_user)):
         if not item.confirm:raise HTTPException(422,"Confirm schedule change")
         with db() as c:
             c.execute("BEGIN IMMEDIATE")
@@ -211,20 +211,20 @@ def install(app,db,require_user,portfolio,now):
             return {"enabled":item.enabled,"days":item.days}
 
     @app.get("/api/performance-reports/{rid}")
-    async def detail(rid:int,user_id:int=Depends(require_user)):
+    async def performance_report_detail(rid:int,user_id:int=Depends(require_user)):
         with db() as c:
             row=owned(c,rid,user_id);item=dict(row);item["payload"]=json.loads(item["payload"])
             return JSONResponse(item,headers={"Cache-Control":"no-store"})
 
     @app.get("/api/performance-reports/{rid}/csv")
-    async def download(rid:int,user_id:int=Depends(require_user)):
+    async def performance_report_download(rid:int,user_id:int=Depends(require_user)):
         with db() as c:
             row=owned(c,rid,user_id);data=csv_report(json.loads(row["payload"]))
             return Response(data,media_type="text/csv; charset=utf-8",
                 headers={"Content-Disposition":f'attachment; filename="ztin-report-{rid}.csv"',"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"})
 
     @app.delete("/api/performance-reports/{rid}")
-    async def delete(rid:int,user_id:int=Depends(require_user)):
+    async def performance_report_delete(rid:int,user_id:int=Depends(require_user)):
         with db() as c:
             c.execute("BEGIN IMMEDIATE")
             owned(c,rid,user_id)

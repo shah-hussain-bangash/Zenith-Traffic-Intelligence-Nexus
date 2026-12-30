@@ -119,7 +119,7 @@ def install(app, db, site, log, require_user, now, observation):
         return item
 
     @app.get("/organic-campaigns",include_in_schema=False)
-    async def page(request:Request):
+    async def organic_campaign_page(request:Request):
         try:
             await require_user(request)
         except HTTPException as exc:
@@ -131,7 +131,7 @@ def install(app, db, site, log, require_user, now, observation):
                                      "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"})
 
     @app.get("/api/organic-campaigns")
-    async def list_campaigns(offset:int=Query(0,ge=0),limit:int=Query(25,ge=1,le=100),user_id:int=Depends(require_user)):
+    async def organic_campaign_list(offset:int=Query(0,ge=0),limit:int=Query(25,ge=1,le=100),user_id:int=Depends(require_user)):
         with db() as c:
             sites=[dict(r) for r in c.execute("""SELECT s.id,s.name,s.url,COALESCE(p.search_property,'') AS reference
                   FROM sites s LEFT JOIN site_profiles p ON p.site_id=s.id
@@ -144,7 +144,7 @@ def install(app, db, site, log, require_user, now, observation):
                                  "today":str(today_utc()),"note":NOTE},headers={"Cache-Control":"no-store"})
 
     @app.post("/api/organic-campaigns",status_code=201)
-    async def create(item:CampaignInput,user_id:int=Depends(require_user)):
+    async def organic_campaign_create(item:CampaignInput,user_id:int=Depends(require_user)):
         if not item.authorized:
             raise HTTPException(422,"Confirm website authorization")
         try:
@@ -170,7 +170,7 @@ def install(app, db, site, log, require_user, now, observation):
             return {"id":cid,"state":"draft"}
 
     @app.get("/api/organic-campaigns/{cid}")
-    async def detail(cid:int,user_id:int=Depends(require_user)):
+    async def organic_campaign_detail(cid:int,user_id:int=Depends(require_user)):
         with db() as c:
             row=owned(c,cid,user_id)
             item=report(c,row)
@@ -178,7 +178,7 @@ def install(app, db, site, log, require_user, now, observation):
             return JSONResponse({"campaign":item,"note":NOTE},headers={"Cache-Control":"no-store"})
 
     @app.post("/api/organic-campaigns/{cid}/decision")
-    async def decide(cid:int,item:Decision,user_id:int=Depends(require_user)):
+    async def organic_campaign_decide(cid:int,item:Decision,user_id:int=Depends(require_user)):
         if not item.confirm:
             raise HTTPException(422,"Confirmation required")
         with db() as c:
@@ -198,7 +198,7 @@ def install(app, db, site, log, require_user, now, observation):
             return {"state":state}
 
     @app.post("/api/organic-campaigns/{cid}/work",status_code=201)
-    async def work(cid:int,item:WorkInput,user_id:int=Depends(require_user)):
+    async def organic_campaign_work(cid:int,item:WorkInput,user_id:int=Depends(require_user)):
         with db() as c:
             c.execute("BEGIN IMMEDIATE")
             row=owned(c,cid,user_id)

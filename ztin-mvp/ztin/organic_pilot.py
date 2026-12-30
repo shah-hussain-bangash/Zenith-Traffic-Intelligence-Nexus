@@ -78,7 +78,7 @@ def install(app, db, site, log, require_user, now):
     organic_campaigns.install(app, db, site, log, require_user, now, observation)
 
     @app.get("/organic-pilots", include_in_schema=False)
-    async def page(request: Request):
+    async def organic_pilot_page(request: Request):
         try:
             await require_user(request)
         except HTTPException as exc:
@@ -118,7 +118,7 @@ def install(app, db, site, log, require_user, now):
             return content_workflow.current(c, selected)[1]
 
     @app.post("/api/organic-pilots", status_code=201)
-    async def create(item: PilotInput, user_id: int = Depends(require_user)):
+    async def organic_pilot_create(item: PilotInput, user_id: int = Depends(require_user)):
         if not item.authorized:
             raise HTTPException(422, "Confirm authorization for this website")
         with db() as c:
@@ -134,7 +134,7 @@ def install(app, db, site, log, require_user, now):
             return {"id": pilot_id, "status": "created", "execution": "Human-reviewed action tracker; no traffic or publishing requests"}
 
     @app.post("/api/organic-pilots/{pilot_id}/tasks/{task}/complete")
-    async def complete(pilot_id: int, task: str, item: TaskInput, user_id: int = Depends(require_user)):
+    async def organic_pilot_complete(pilot_id: int, task: str, item: TaskInput, user_id: int = Depends(require_user)):
         with db() as c:
             row = c.execute("SELECT p.id FROM organic_pilots p JOIN sites s ON s.id=p.site_id WHERE p.id=? AND s.account_id=?", (pilot_id, user_id)).fetchone()
             if not row:

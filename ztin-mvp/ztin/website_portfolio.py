@@ -216,7 +216,7 @@ def install(app, db, log, require_user, now):
                             "search_reports": sum(s["providers"]["Search Console"]["last_matching_report"] is not None for s in entries)}}
 
     @app.get("/website-portfolio", include_in_schema=False)
-    async def page(request: Request, user_id: int = Depends(require_user)):
+    async def website_portfolio_page(request: Request, user_id: int = Depends(require_user)):
         browser_sessions.local_only(request)
         return HTMLResponse((STATIC / "website-portfolio.html").read_text(encoding="utf-8"),
                             headers={**website_monitor.HEADERS, "Content-Security-Policy": website_monitor.CSP})

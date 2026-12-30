@@ -141,7 +141,7 @@ def install(app, db, site, log, require_user, now):
                     "execution":"Local drafts and operator-supplied records; no publishing or distribution requests."}
 
     @app.post("/api/content-plans",status_code=201)
-    async def create(item:Draft,user_id:int=Depends(require_user)):
+    async def content_plan_create(item:Draft,user_id:int=Depends(require_user)):
         if not item.authorized:
             raise HTTPException(422,"Confirm authorization for the website and proposed content")
         if (item.channel != "none" and len(item.distribution) < 10) or (item.channel == "none" and item.distribution):
@@ -186,7 +186,7 @@ def install(app, db, site, log, require_user, now):
         return {"state":item.decision,"execution":"Manual only; no content or message was published"}
 
     @app.post("/api/content-plans/{plan_id}/complete")
-    async def complete(plan_id:int,item:Completion,user_id:int=Depends(require_user)):
+    async def content_plan_complete(plan_id:int,item:Completion,user_id:int=Depends(require_user)):
         if not item.authorized:
             raise HTTPException(422,"Confirm this work was completed manually")
         with db() as c:

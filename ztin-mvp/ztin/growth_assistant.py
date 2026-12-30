@@ -127,7 +127,7 @@ def portfolio_actions(rows,topic):
 
 def install(app,db,require_user,inventory,evaluate,periods,report_period,observation):
     @app.get("/growth-assistant",include_in_schema=False)
-    async def page(request:Request):
+    async def growth_assistant_page(request:Request):
         try:await require_user(request)
         except HTTPException as exc:
             if exc.status_code!=401:raise
@@ -136,14 +136,14 @@ def install(app,db,require_user,inventory,evaluate,periods,report_period,observa
             headers={"Cache-Control":"no-store","Content-Security-Policy":"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"})
 
     @app.get("/api/growth-assistant/sites")
-    async def sites(user_id:int=Depends(require_user)):
+    async def growth_assistant_sites(user_id:int=Depends(require_user)):
         with db() as c:
             rows=inventory(c,user_id).fetchmany(501)
             if len(rows)>500:raise HTTPException(409,"Assistant portfolio exceeds 500 sites")
             return JSONResponse({"sites":[{k:s[k] for k in ("id","name","url")} for s in rows]},headers={"Cache-Control":"no-store"})
 
     @app.get("/api/growth-assistant")
-    async def answer(topic:TOPICS="plan",end:date|None=None,site_id:int|None=Query(None,gt=0),user_id:int=Depends(require_user)):
+    async def growth_assistant_answer(topic:TOPICS="plan",end:date|None=None,site_id:int|None=Query(None,gt=0),user_id:int=Depends(require_user)):
         p=periods(end)
         with db() as c:
             if site_id is not None:

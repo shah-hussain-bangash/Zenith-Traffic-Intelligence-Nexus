@@ -2,7 +2,7 @@ name: ZTIN tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, "ztin-v*"]
   pull_request:
     branches: [main]
   workflow_dispatch:
