@@ -148,6 +148,19 @@ class GrowthIntelligenceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(report["state"],"missing_evidence")
         self.assertEqual(report["items"],[])
 
+    async def test_growth_assistant_actual_evidence(self):
+        self.save(self.end-timedelta(days=7),100,[{"label":"review","clicks":10,"impressions":100,"position":8}])
+        self.save(self.end,0,[{"label":"review","clicks":0,"impressions":100,"position":8}])
+        r=await self.client.get("/api/growth-assistant",params={"site_id":self.sid,"end":str(self.end),"topic":"seo"})
+        self.assertEqual(r.status_code,200,r.text)
+        data=r.json()
+        self.assertEqual(data["mode"],"local_rules")
+        self.assertEqual(data["actions"][0]["category"],"seo")
+        self.assertEqual(data["actions"][0]["evidence"]["current_clicks"],0)
+        self.assertEqual((await self.client.get("/api/growth-assistant",params={"site_id":self.other_id})).status_code,404)
+        self.assertEqual((await self.client.get("/growth-assistant")).status_code,200)
+        self.assertEqual((await self.client.get("/static/growth-assistant.js")).status_code,200)
+
     async def test_auth_dates_and_static(self):
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=self.app),base_url="http://testserver") as c:
             r=await c.get("/growth-intelligence")
