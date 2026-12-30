@@ -4,13 +4,16 @@
 
 This is a portfolio-ready design record for the proposed AI SEO and website self-healing subsystem. It extends the existing ZTIN local MVP. The artifacts demonstrate architecture and design reasoning, not production performance, actual customer data, traffic generation, or completed website repairs.
 
-![End-to-end architecture overview](ZTIN-Architecture-Overview.png)
+![ZTIN visual architecture overview](graphics/00-platform-overview.svg)
+
+[View all 11 rendered architecture graphics](graphics/README.md) · [Full-resolution master PNG](ZTIN-Architecture-Overview.png)
 
 ## Evidence index
 
 | Artifact | Purpose |
 |---|---|
 | [Editable architecture](ZTIN-Autonomous-SEO-Architecture.drawio) | Ten editable diagrams: master system, onboarding, data, agents, issue coverage, approval and repair, storage, learning, deployment and operations |
+| [Rendered architecture gallery](graphics/README.md) | 11 scalable graphics: compact overview plus ten diagrams |
 | [Overview PNG](ZTIN-Architecture-Overview.png) | Rendered master architecture |
 | [Architecture specification](architecture-specification.md) | 48-step workflow, agents, boundaries, deployment and record model |
 | [SEO issue catalogue](seo-issue-catalogue.md) | 63 candidate diagnostics and remediation policies |

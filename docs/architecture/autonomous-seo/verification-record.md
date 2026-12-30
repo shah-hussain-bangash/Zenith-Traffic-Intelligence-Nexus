@@ -9,6 +9,8 @@ Date: 2026-12-30. Status: proposed design, not implemented.
 - Verified diagram artifact file sizes and SHA-256 hashes, PNG header/dimensions, and 63 sequential issue IDs.
 - Recorded reproducible offline checks in [validation-output.txt](validation-output.txt); run [verify_artifacts.py](verify_artifacts.py).
 
+- Added 11 vector graphics (10 detailed diagrams and one compact overview). Parsed each SVG and checked SHA-256/size; rasterized all 11 locally and reviewed the overview and gallery previews. Detailed graphics remain zoomable.
+
 ## Not performed
 - Opening all ten pages in diagrams.net and visually verifying every detail of the interactive editor.
 - Live website modification or traffic generation.

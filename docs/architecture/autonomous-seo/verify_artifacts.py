@@ -33,4 +33,11 @@ print("PNG dimensions OK:", w,h)
 ids = [line.split("|")[1].strip() for line in (ROOT / "seo-issue-catalogue.md").read_text().splitlines() if line.startswith("| SEO-")]
 assert ids == [f"SEO-{i:02d}" for i in range(1,64)]
 print("Issue catalogue OK: 63 distinct sequential entries")
+graphics = sorted((ROOT / "graphics").glob("*.svg"))
+assert len(graphics) == 11
+for graphic in graphics:
+    svg = ET.parse(graphic).getroot()
+    assert svg.tag == "{http://www.w3.org/2000/svg}svg" and svg.get("viewBox")
+    assert not any(e.tag.rsplit("}", 1)[-1] == "script" for e in svg.iter())
+    print("SVG parsed:", graphic.name)
 print("PASS: design artifacts only; no live SEO, repair or provider behavior tested.")

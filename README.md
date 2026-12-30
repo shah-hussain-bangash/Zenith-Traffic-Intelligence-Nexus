@@ -10,6 +10,14 @@ ZTIN brings website records, source-labelled analytics, report synchronization, 
 
 [Run locally](ztin-mvp/README.md) · [Detailed setup](ztin-mvp/SETUP-LOCAL.md) · [Verification baseline](docs/verification/step-01-ci-baseline.md)
 
+## Autonomous SEO architecture — visual overview
+
+![ZTIN autonomous AI SEO architecture proposal](docs/architecture/autonomous-seo/graphics/00-platform-overview.svg)
+
+[Explore all 11 architecture graphics](docs/architecture/autonomous-seo/graphics/README.md) · [Editable Draw.io source](docs/architecture/autonomous-seo/ZTIN-Autonomous-SEO-Architecture.drawio)
+
+The graphic represents the proposed V6.1–V8.0 design, not the current local MVP's implemented capabilities.
+
 ## What is implemented
 
 | Area | Current implementation | Verification boundary |
