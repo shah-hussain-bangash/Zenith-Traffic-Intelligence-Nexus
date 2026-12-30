@@ -188,3 +188,8 @@ The local `/seo-registry` workspace reuses the account-owned website portfolio a
 ### V6.2 — Bounded SEO evidence crawler
 
 The local `/seo-crawler` workspace adds owner-authorized one-shot crawl jobs and durable metadata observations. Default disabled; exact approved HTTPS host allowlist and active technical SEO attestation required. A maximum of 20 jobs per rolling day globally, one per hostname, and two HTML pages plus robots.txt per job. No scripts, analytics events, redirects or website repairs. [Verification record](docs/verification/v6-2-seo-crawler.md).
+
+
+### V6.3 — Automated SEO diagnostics and governed repair review
+
+The `/seo-diagnostics` workspace applies 14 versioned rules to authorized crawl observations, with severity, cautious hypotheses, remediation recommendations, historical comparison and exact-payload draft review. Optional AI drafting requires provider configuration and explicit consent; no external execution. [Verification record](docs/verification/v6-3-seo-diagnostics.md).

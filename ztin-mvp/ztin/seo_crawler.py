@@ -18,7 +18,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 from starlette.concurrency import run_in_threadpool
 
-from . import qa, seo_registry
+from . import qa, seo_registry, seo_diagnostics
 from .browser_sessions import local_only
 
 STATIC=Path(__file__).parent/"static"
@@ -279,6 +279,15 @@ def install(app,db,log,require_user):
             c.execute("BEGIN IMMEDIATE")
             if c.execute("UPDATE seo_crawl_jobs SET state=?,finished=? WHERE id=? AND state='running'",(result,int(time.time()),job["id"])).rowcount:
                 log(c,job["account_id"],"seo.crawl.finished",f"Job {job['id']}: {result}")
+                if result in seo_diagnostics.TERMINAL:
+                    c.execute("SAVEPOINT diagnostics")
+                    try:
+                        seo_diagnostics.capture(c,job["id"])
+                    except Exception:
+                        c.execute("ROLLBACK TO diagnostics")
+                        log(c,job["account_id"],"seo.diagnostics.pending",str(job["id"]))
+                    finally:
+                        c.execute("RELEASE diagnostics")
         return True
 
     @app.get("/seo-crawler",include_in_schema=False)
