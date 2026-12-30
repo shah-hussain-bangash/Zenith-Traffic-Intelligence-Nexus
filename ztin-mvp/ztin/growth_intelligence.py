@@ -7,6 +7,7 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 
 from .growth_command import observation
+from .traffic_quality import review as traffic_review
 from .seo_intelligence import matching_property
 
 STATIC = Path(__file__).parent / "static"
@@ -78,6 +79,8 @@ def evaluate(c, s, p, include_keywords=False):
     current = observation(c,s,"Search Console",s["ref"],start,end,("clicks","impressions"))
     previous = observation(c,s,"Search Console",s["ref"],prior_start,prior_end,("clicks","impressions"))
     ga = observation(c,s,"GA4",s["ga"],start,end,("sessions",))
+    prior_ga = observation(c,s,"GA4",s["ga"],prior_start,prior_end,("sessions",))
+    review = traffic_review(ga,prior_ga,current,previous)
     a,b = detail(c,s,start,end),detail(c,s,prior_start,prior_end)
     checks = dict(zip(CRITERIA,(current["state"]=="ready",previous["state"]=="ready",a is not None,b is not None)))
     score = 25*sum(checks.values())
@@ -96,7 +99,7 @@ def evaluate(c, s, p, include_keywords=False):
         priority, action = "monitor", "Monitor the next completed reporting period."
     result = {"id":s["id"],"name":s["name"],"url":s["url"],"evidence_score":score,
               "coverage":checks,"priority":priority,"action":action,"current":current,
-              "previous":previous,"ga4":ga,"click_change":delta,"query_review_count":flagged,
+              "previous":previous,"ga4":ga,"traffic_review":review,"click_change":delta,"query_review_count":flagged,
               "detail_retrieved":{"current":a["retrieved"] if a else None,"previous":b["retrieved"] if b else None}}
     if include_keywords:
         result["keywords"] = changes
@@ -131,7 +134,8 @@ def install(app, db, require_user):
                                 -r["query_review_count"],r["name"].casefold(),r["id"]))
         counts = {key:sum(r["priority"]==key for r in rows) for key in order}
         return JSONResponse({"period":report_period(p),"summary":{"websites":len(rows),
-            "complete_evidence":sum(r["evidence_score"]==100 for r in rows),"priorities":counts},"sites":rows},
+            "complete_evidence":sum(r["evidence_score"]==100 for r in rows),"priorities":counts,
+            "traffic_review_count":sum(r["traffic_review"]["state"]=="review" for r in rows)},"sites":rows},
             headers={"Cache-Control":"no-store"})
 
     @app.get("/api/growth-intelligence/site/{site_id}")
