@@ -131,6 +131,23 @@ class GrowthIntelligenceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(review["state"],"missing_evidence")
         self.assertEqual(review["flags"],[])
 
+    async def test_ranked_seo_recommendations_and_scope(self):
+        self.save(self.end-timedelta(days=7),100,[{"label":"decline","clicks":10,"impressions":100,"position":8}])
+        self.save(self.end,80,[{"label":"decline","clicks":2,"impressions":100,"position":8},
+                               {"label":"review","clicks":1,"impressions":100,"position":9}])
+        queue=(await self.report()).json()
+        self.assertEqual(queue["summary"]["seo_recommendation_count"],2)
+        self.assertNotIn("seo_recommendations",queue["sites"][0])
+        report=(await self.report(self.sid)).json()["site"]["seo_recommendations"]
+        self.assertEqual([r["priority"] for r in report["items"]],["high","medium"])
+        self.assertIsNone(report["items"][1]["click_change"])
+        self.assertEqual((await self.report(self.other_id)).status_code,404)
+        with sqlite3.connect(self.path) as c:
+            c.execute("UPDATE portfolio_search_reports SET created='changed' WHERE site_id=?",(self.sid,))
+        report=(await self.report(self.sid)).json()["site"]["seo_recommendations"]
+        self.assertEqual(report["state"],"missing_evidence")
+        self.assertEqual(report["items"],[])
+
     async def test_auth_dates_and_static(self):
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=self.app),base_url="http://testserver") as c:
             r=await c.get("/growth-intelligence")
