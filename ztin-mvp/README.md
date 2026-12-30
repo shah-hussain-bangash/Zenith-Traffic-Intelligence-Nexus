@@ -86,3 +86,9 @@ The chosen delivery target remains **local Docker**, with **Stripe sandbox**. Pu
 ### V5.8 — Lead acquisition intelligence
 
 Open `/lead-intelligence` after signing in. Select an authorized, non-demo website and a completed period (up to 31 days). View existing exact-period GA4 sessions and Search Console counts from the warehouse; explicitly authorize a read-only GA4 Data API report to retrieve the standard `generate_lead` event count for the mapped property and hostname. Retrieve each comparison period separately. Limited and empty reports remain distinct from measured zero. This does not create lead events or traffic, infer unique leads, establish attribution, or verify CRM qualifications. Google credentials are configured locally as before; no secret is saved by this feature. The existing QA property exclusion uses `ZTIN_QA_GA4_PROPERTY_ID`.
+
+### V6.1 — Autonomous SEO registry foundation
+
+Open `/seo-registry` after signing in locally. Existing account-owned, non-demo website records are reused (import up to 500 at a time through Portfolio Onboarding). Select up to 500 sites and explicitly attest authorized control, declare a platform, choose planned monitoring categories/cadence/priority, and record a non-secret approval reference with 30, 90 or 180-day validity. Each batch is atomic, exact-URL and version bound; changed scope, expired or revoked policies are distinct states. The history is durable and account scoped.
+
+This is **read-only monitoring planning**, not independent ownership verification, automatic platform detection, live crawling, scheduled SEO monitoring, AI agent execution or website editing. The 18 logical roles are planned only. V6.2 requires a separate bounded, authorized crawler implementation. No Google or external requests are made by the registry.

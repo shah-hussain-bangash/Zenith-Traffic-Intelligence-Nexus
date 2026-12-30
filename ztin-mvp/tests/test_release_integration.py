@@ -14,7 +14,7 @@ from ztin.app import create_app
 from ztin.seo_intelligence import capture as capture_detail
 from ztin.warehouse import capture
 
-PAGES=("/lead-intelligence","/growth-command","/portfolio-onboarding","/website-portfolio","/analytics-sync","/analytics-warehouse",
+PAGES=("/seo-registry","/lead-intelligence","/growth-command","/portfolio-onboarding","/website-portfolio","/analytics-sync","/analytics-warehouse",
        "/growth-intelligence","/organic-campaigns","/performance-reports","/growth-assistant",
        "/qa-lab","/browser-journeys","/qa-observability")
 

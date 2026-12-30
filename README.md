@@ -178,3 +178,8 @@ Bulk CSV preview and confirmed mapping for up to 500 authorized websites; preser
 [Complete architecture evidence pack](docs/architecture/autonomous-seo/README.md) · [Editable Draw.io architecture](docs/architecture/autonomous-seo/ZTIN-Autonomous-SEO-Architecture.drawio) · [63-issue catalogue](docs/architecture/autonomous-seo/seo-issue-catalogue.md) · [Acceptance roadmap](docs/architecture/autonomous-seo/implementation-roadmap.md)
 
 The design targets authorized monitoring and governed remediation across 320+ websites. It contains ten architecture diagrams, 48 workflow steps, 63 candidate SEO checks and offline artifact verification. It is **not a claim of implemented autonomous remediation, production-scale operation, ranking improvements or traffic increases**.
+
+
+### V6.1 — Autonomous SEO registry foundation
+
+The local `/seo-registry` workspace reuses the account-owned website portfolio and stores expiring owner attestations, declared platform, planned checks, priority, cadence and append-oriented history. Batches support up to 500 records with exact URL/version checks and atomic validation. [Verification record](docs/verification/v6-1-seo-registry.md). No independent ownership verification, crawls, automatic platform identification, AI execution or website writes are enabled in this milestone.
