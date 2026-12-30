@@ -340,3 +340,7 @@ After rebuilding, sign in and open `http://127.0.0.1:8001/seo-learning`. Select 
 ### V6.7 agent orchestration
 
 Open `http://127.0.0.1:8001/seo-agents` after sign-in. Select up to 20 owned sites, preview the workflow, inspect the evidence and prerequisites, then explicitly confirm recording of the exact assessment. Refresh the preview when stale. The history lists recorded snapshots and the owner review candidates link conceptually to the existing diagnostics/remediation workflow; no approval is granted by recording. Existing policy/crawl capacity and protections are unchanged.
+
+### V6.8 SEO agent control center
+
+After rebuilding and signing in, open `http://127.0.0.1:8001/seo-control`. Record a ready assessment in `/seo-agents`, load its site(s), select one site and its priority/delay, and create a task. Review the exact task and approve it separately. Use Run next due task to process one approved local assessment. Review the outcome and event trail. Failed tasks can be retried explicitly within the attempt limit; stale evidence requires a new assessment. No background worker or live AI execution is active.
