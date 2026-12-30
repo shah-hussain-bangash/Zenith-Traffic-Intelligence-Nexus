@@ -10,7 +10,7 @@ Date: 2026-12-30. Base V6.5; isolated synthetic evidence.
 ## Verification
 - Six targeted tests passed in 14.650 seconds after fixing a test fixture's SQLite row factory; scenarios include comparable followups, regression, unknown/missing evidence, version mismatch, owner review, isolation, duplicate feedback, persistence, scope change, integrity, pagination and local-only access.
 - Python compilation and JavaScript syntax passed; stylesheet links match V6.5.
-- Integrated navigation and full regression pending final result.
+- Integrated navigation and unique-route test passed in 2.015 seconds. Local Uvicorn HTTP smoke passed (health 200, unauthenticated redirect 303, fixture signup 201, page/CSS/JS/API 200 and fourteen rules). GitHub comparison confirms 12 intended files and no CSS edits. Clean full regression on corrected test fixtures remains pending; the previously started full run is not a final acceptance result.
 
 ## Limits
-No actual live AI provider calls/training, production repair, live external crawling or causality verification. Evidence grades are comparability labels, not calibrated confidence. Rehearsal state is a historical record and not proof of a live change. Dashboard visual browser verification remains pending.
+No actual live AI provider calls/training, production repair, live external crawling or causality verification. Evidence grades are comparability labels, not calibrated confidence. Rehearsal state is a historical record and not proof of a live change. Dashboard visual browser verification remains pending: the local Chromium wrapper was present but its executable was missing. HTTP and ASGI integration checks passed.
