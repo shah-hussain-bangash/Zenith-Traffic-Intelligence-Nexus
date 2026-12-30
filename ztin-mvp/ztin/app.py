@@ -14,6 +14,7 @@ from urllib.parse import urlsplit, urlencode
 from .seo_registry import install as install_seo_registry
 from .seo_crawler import install as install_seo_crawler
 from .seo_diagnostics import install as install_seo_diagnostics
+from .seo_remediation import install as install_seo_remediation
 from .enterprise import install as install_enterprise
 from .providers import install as install_providers
 from .security import install as install_security, login_mfa, recovery_reset
@@ -555,7 +556,7 @@ def create_app(db_path: Path | str | None = None):
 
     @app.get("/static/{filename}", include_in_schema=False)
     async def static_file(filename: str):
-        media = {"style.css": "text/css", "app.js": "application/javascript", "marketing.css":"text/css", "auth.js":"application/javascript", "portal.js":"application/javascript", "marketing.js":"application/javascript", "enterprise.js":"application/javascript", "enterprise.css":"text/css", "refresh.css":"text/css", "refresh.js":"application/javascript", "operations.js":"application/javascript", "analytics.js":"application/javascript", "world-map-data.js":"application/javascript", "analytics.css":"text/css", "campaigns.css":"text/css", "qa-lab.js":"application/javascript", "qa-observability.js":"application/javascript", "qa-observability.css":"text/css", "qa-monitor.js":"application/javascript", "qa-monitor.css":"text/css", "website-portfolio.js":"application/javascript", "website-portfolio.css":"text/css", "analytics-sync.js":"application/javascript", "analytics-warehouse.js":"application/javascript", "browser-journeys.js":"application/javascript","portfolio-onboarding.js":"application/javascript","growth-intelligence.js":"application/javascript","growth-command.js":"application/javascript","growth-command.css":"text/css","growth-assistant.js":"application/javascript","performance-reports.js":"application/javascript","seo-diagnostics.js":"application/javascript","seo-crawler.js":"application/javascript","seo-registry.js":"application/javascript","lead-intelligence.js":"application/javascript","organic-campaigns.js":"application/javascript","organic-pilots.js":"application/javascript","organic-pilots.css":"text/css", "hero-city.jpg":"image/jpeg", "growth-studio.jpg":"image/jpeg"}
+        media = {"style.css": "text/css", "app.js": "application/javascript", "marketing.css":"text/css", "auth.js":"application/javascript", "portal.js":"application/javascript", "marketing.js":"application/javascript", "enterprise.js":"application/javascript", "enterprise.css":"text/css", "refresh.css":"text/css", "refresh.js":"application/javascript", "operations.js":"application/javascript", "analytics.js":"application/javascript", "world-map-data.js":"application/javascript", "analytics.css":"text/css", "campaigns.css":"text/css", "qa-lab.js":"application/javascript", "qa-observability.js":"application/javascript", "qa-observability.css":"text/css", "qa-monitor.js":"application/javascript", "qa-monitor.css":"text/css", "website-portfolio.js":"application/javascript", "website-portfolio.css":"text/css", "analytics-sync.js":"application/javascript", "analytics-warehouse.js":"application/javascript", "browser-journeys.js":"application/javascript","portfolio-onboarding.js":"application/javascript","growth-intelligence.js":"application/javascript","growth-command.js":"application/javascript","growth-command.css":"text/css","growth-assistant.js":"application/javascript","performance-reports.js":"application/javascript","seo-remediation.js":"application/javascript","seo-diagnostics.js":"application/javascript","seo-crawler.js":"application/javascript","seo-registry.js":"application/javascript","lead-intelligence.js":"application/javascript","organic-campaigns.js":"application/javascript","organic-pilots.js":"application/javascript","organic-pilots.css":"text/css", "hero-city.jpg":"image/jpeg", "growth-studio.jpg":"image/jpeg"}
         if filename not in media:
             raise HTTPException(404, "File not found")
         if media[filename] == "image/jpeg":
@@ -584,6 +585,7 @@ def create_app(db_path: Path | str | None = None):
     install_seo_registry(app,db,site,log,require_user,now)
     install_seo_crawler(app,db,log,require_user)
     install_seo_diagnostics(app,db,log,require_user)
+    install_seo_remediation(app,db,log,require_user)
     install_journeys(app,db,log,require_user)
     install_social(app,db,log,require_user,now)
     return app
