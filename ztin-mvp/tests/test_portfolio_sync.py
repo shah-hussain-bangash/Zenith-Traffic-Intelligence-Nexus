@@ -236,6 +236,53 @@ class PortfolioSyncTests(unittest.TestCase):
         self.assertEqual(result["history"],[])
         self.token.assert_not_called()
 
+    def test_capacity_320_sites_two_providers_and_account_scope(self):
+        csv_text="name,url\n"+"\n".join(f"Scale {i},https://scale{i}.example.org" for i in range(318))
+        self.assertEqual(self.client.post("/api/website-portfolio/import",json={"csv_text":csv_text,"confirm":True}).json()["added"],318)
+        with fixture_connection(self.path) as c:
+            sites=c.execute("SELECT id,url FROM sites WHERE url LIKE 'https://scale%.example.org'").fetchall()
+            for sid,url in sites:
+                c.execute("INSERT OR REPLACE INTO site_profiles VALUES(?,?,?,?)",(sid,"",str(10000+sid),"sc-domain:"+url.split("//")[1]))
+        env={f"ZTIN_SITE_{sid}_{p}_{k}":"fixture-only" for sid,_ in sites for p in ("GA4","GSC")
+             for k in ("CLIENT_ID","CLIENT_SECRET","REFRESH_TOKEN")}
+        with patch.dict(os.environ,env):
+            r=self.client.get("/api/portfolio-sync/capacity?days=7")
+            self.assertEqual(r.status_code,200,r.text);d=r.json()
+            self.assertEqual(d["registered_sites"],320)
+            self.assertEqual(d["provider_targets"],640)
+            self.assertEqual(d["capacity"]["additional_cycles"],640)
+            self.assertEqual(d["capacity"]["budget_days_without_retries"],7)
+            self.assertEqual(d["capacity"]["budget_days_with_max_attempts"],20)
+            for provider in ps.PROVIDERS:
+                self.assertEqual(d["providers"][provider]["counts"]["needs_report"],320)
+                self.assertEqual(d["providers"][provider]["batches"],16)
+                batch=d["providers"][provider]["next_batch"]
+                self.assertEqual(len(batch),20)
+                self.assertNotIn(self.foreign,[x["id"] for x in batch])
+            other=self.other.get("/api/portfolio-sync/capacity").json()
+            self.assertEqual(other["registered_sites"],1)
+            self.assertEqual(other["capacity"]["additional_cycles"],2)
+            self.assertEqual(self.status()["history"],[])
+            self.assertEqual(self.client.get("/api/portfolio-sync/capacity?days=8").status_code,422)
+            self.assertEqual(self.client.get("/api/portfolio-sync/capacity",headers={"Origin":"https://other.example.org"}).status_code,403)
+            self.token.assert_not_called()
+
+    def test_capacity_excludes_active_current_and_access_denied(self):
+        def cap():
+            return self.client.get("/api/portfolio-sync/capacity").json()
+        self.assertEqual(self.plan([self.a]).status_code,201)
+        d=cap();self.assertEqual(d["providers"]["GA4"]["counts"]["active"],1)
+        self.assertEqual(d["capacity"]["existing_worker_cycles"],1)
+        self.assertTrue(self.tick())
+        d=cap();self.assertEqual(d["providers"]["GA4"]["counts"]["current"],1)
+        self.assertEqual(d["capacity"]["remaining_now"],ps.DAILY_LIMIT-1)
+        self.advance(60);self.ga.side_effect=HTTPException(403,"denied")
+        self.assertEqual(self.plan([self.b]).status_code,201);self.assertTrue(self.tick())
+        d=cap();self.assertEqual(d["providers"]["GA4"]["counts"]["access_denied"],1)
+        self.assertEqual(d["providers"]["GA4"]["next_batch"],[])
+        self.assertEqual(d["capacity"]["additional_cycles"],2)
+        self.assertEqual(self.ga.call_count,2)
+
     def test_interruption_and_daily_cap(self):
         a=self.plan([self.a]).json()["job_ids"][0]
         stamp=self.clock.return_value

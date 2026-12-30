@@ -327,6 +327,60 @@ def install(app, db, log, require_user, now, configured, credential_source, cred
                     WHERE s.account_id=? ORDER BY a.id DESC LIMIT 100""",(user_id,))]
         return {"enabled":enabled(),"generated_at":stamp,"daily_limit":DAILY_LIMIT,"batch_limit":BATCH_LIMIT,"items":items,"history":history}
 
+    @app.get("/api/portfolio-sync/capacity")
+    async def portfolio_sync_capacity(request:Request,days:int=7,user_id:int=Depends(require_user)):
+        """Read-only one-cycle portfolio planner; never creates jobs or reserves quota."""
+        browser_sessions.local_only(request)
+        if days not in (7,30):raise HTTPException(422,"Select a 7 or 30 day reporting window")
+        stamp=int(time.time())
+        st,en=report_window(stamp,days)
+        with db() as c:
+            c.execute("BEGIN")
+            sites=c.execute("SELECT id,name,url FROM sites WHERE account_id=? AND demo=0 ORDER BY name,id",(user_id,)).fetchall()
+            used=c.execute("SELECT COUNT(*) FROM portfolio_sync_attempts WHERE started>?",(stamp-DAY,)).fetchone()[0]
+            backlog=c.execute("""SELECT COALESCE(SUM(max_cycles-cycles_done),0) FROM portfolio_sync_jobs
+                                   WHERE state='scheduled' AND expires>?""",(stamp,)).fetchone()[0]
+            provider_rows={}
+            for provider in PROVIDERS:
+                counts={k:0 for k in ("configuration_required","legacy_schedule","active","access_denied","current","limited","needs_report")}
+                ready=[]
+                for site in sites:
+                    t=target(c,site["id"],provider)
+                    if not t or not t["valid"] or not t["configured"]:
+                        counts["configuration_required"]+=1
+                        continue
+                    if t["legacy"]:
+                        counts["legacy_schedule"]+=1
+                        continue
+                    if c.execute("""SELECT 1 FROM portfolio_sync_jobs WHERE site_id=? AND provider=?
+                                    AND state='scheduled' AND expires>?""",(site["id"],provider,stamp)).fetchone():
+                        counts["active"]+=1
+                        continue
+                    proof=verification(c,t,provider,st,en)
+                    if proof["attempt"] and proof["attempt"]["result"]=="access_denied":
+                        counts["access_denied"]+=1
+                    elif proof["state"]=="matched":
+                        counts["current"]+=1
+                    elif proof["state"]=="matched_limited":
+                        counts["limited"]+=1
+                    else:
+                        counts["needs_report"]+=1
+                        ready.append({"id":site["id"],"name":site["name"],"url":site["url"],"evidence":proof["state"]})
+                # No inferred permissions: next batch only includes eligible sites
+                # and still requires the existing explicit batch authorization.
+                provider_rows[provider]={"counts":counts,"next_batch":ready[:BATCH_LIMIT],
+                                         "batches":math.ceil(len(ready)/BATCH_LIMIT)}
+            demand=sum(x["counts"]["needs_report"] for x in provider_rows.values())
+            return JSONResponse({"enabled":enabled(),"start":st,"end":en,"registered_sites":len(sites),
+                "provider_targets":len(sites)*len(PROVIDERS),"providers":provider_rows,
+                "capacity":{"attempt_limit":DAILY_LIMIT,"attempts_used":used,"remaining_now":max(0,DAILY_LIMIT-used),
+                            "existing_worker_cycles":backlog,"additional_cycles":demand,
+                            "budget_days_without_retries":math.ceil((demand+backlog)/DAILY_LIMIT),
+                            "budget_days_with_max_attempts":math.ceil((demand+backlog)*MAX_TRIES/DAILY_LIMIT),
+                            "batch_limit":BATCH_LIMIT,"max_attempts_per_cycle":MAX_TRIES,
+                            "spacing_seconds":SPACING}},
+                headers=website_monitor.HEADERS)
+
     @app.get("/analytics-sync",include_in_schema=False)
     async def portfolio_sync_page(request:Request,user_id:int=Depends(require_user)):
         browser_sessions.local_only(request)
