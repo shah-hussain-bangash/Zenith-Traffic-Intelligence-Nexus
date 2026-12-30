@@ -109,6 +109,28 @@ class GrowthIntelligenceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(queue["summary"]["priorities"]["setup"],319)
         self.assertEqual(queue["sites"][0]["id"],self.sid)
 
+    async def test_traffic_review_uses_exact_archived_periods(self):
+        self.save(self.end,0,[])
+        self.save(self.end-timedelta(days=7),3,[])
+        with sqlite3.connect(self.path) as c:
+            for end, sessions in ((self.end,900),(self.end-timedelta(days=7),100)):
+                start=str(end-timedelta(days=6));end=str(end);stamp=end+"T12:00:00Z"
+                report={"property_id":"123456","hostname":"example.org","start":start,"end":end,
+                        "totals":{"sessions":sessions}}
+                self.assertEqual(capture_totals(c,self.sid,"GA4","https://example.org","123456",
+                                                start,end,report,stamp,stamp),"added")
+        queue=(await self.report()).json()
+        self.assertEqual(queue["summary"]["traffic_review_count"],1)
+        review=queue["sites"][0]["traffic_review"]
+        self.assertEqual(review["flags"],["session_spike","search_clicks_not_increasing","zero_search_clicks"])
+        self.assertTrue(review["complete"])
+        self.assertEqual((await self.report(self.sid)).json()["site"]["traffic_review"],review)
+        with sqlite3.connect(self.path) as c:
+            c.execute("UPDATE site_profiles SET ga4_property='654321' WHERE site_id=?",(self.sid,))
+        review=(await self.report(self.sid)).json()["site"]["traffic_review"]
+        self.assertEqual(review["state"],"missing_evidence")
+        self.assertEqual(review["flags"],[])
+
     async def test_auth_dates_and_static(self):
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=self.app),base_url="http://testserver") as c:
             r=await c.get("/growth-intelligence")
