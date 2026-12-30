@@ -1,4 +1,7 @@
 import tempfile
+import sqlite3
+from datetime import datetime, timedelta, timezone
+from ztin.warehouse import capture
 import unittest
 from pathlib import Path
 
@@ -55,6 +58,27 @@ class OrganicPilotTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.client.get("/organic-pilots")).status_code, 200)
         self.assertEqual((await self.client.get("/static/organic-pilots.js")).status_code, 200)
         self.assertEqual((await self.client.get("/static/organic-pilots.css")).status_code, 200)
+
+    async def test_campaign_uses_real_warehouse_adapter(self):
+        host="example.org"
+        r=await self.client.post(f"/api/portfolio/{self.site}/profile",json={"search_property":"sc-domain:"+host})
+        self.assertEqual(r.status_code,200,r.text)
+        today=datetime.now(timezone.utc).date()
+        end=str(today-timedelta(days=3));start=str(today-timedelta(days=9))
+        stamp=end+"T12:00:00Z"
+        report={"property":"sc-domain:"+host,"start":start,"end":end,"totals":{"clicks":0,"impressions":100}}
+        with sqlite3.connect(Path(self.tmp.name)/"test.db") as c:
+            self.assertEqual(capture(c,self.site,"Search Console","https://"+host,"sc-domain:"+host,
+                                     start,end,report,stamp,stamp),"added")
+        payload={"site_id":self.site,"name":"Content plan","channel":"content","objective":"Review page content",
+                 "metric":"clicks","start":str(today),"days":7,"baseline_end":end,"target":5,"authorized":True}
+        r=await self.client.post("/api/organic-campaigns",json=payload)
+        self.assertEqual(r.status_code,201,r.text)
+        data=(await self.client.get("/api/organic-campaigns/"+str(r.json()["id"]))).json()["campaign"]
+        self.assertEqual(data["baseline_value"],0)
+        self.assertEqual(data["reference"],"sc-domain:"+host)
+        self.assertEqual((await self.client.get("/organic-campaigns")).status_code,200)
+        self.assertEqual((await self.client.get("/static/organic-campaigns.js")).status_code,200)
 
     async def test_baseline_readiness(self):
         rows = (await self.client.get("/api/organic-pilots")).json()["sites"]
