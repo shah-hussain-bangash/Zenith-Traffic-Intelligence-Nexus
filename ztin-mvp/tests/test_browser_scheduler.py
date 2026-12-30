@@ -1,6 +1,7 @@
 import asyncio
 import os
 import sqlite3
+from fixture_db import fixture_connection
 import tempfile
 import unittest
 from pathlib import Path
@@ -93,14 +94,14 @@ class BrowserSchedulerTests(unittest.TestCase):
         self.assertEqual((result["campaign_name"],result["state"],result["passed"]),("Daily QA","completed",2))
         self.assertEqual(self.preview(1)["rolling_day_remaining"],22)
         self.assertEqual(self.status(2)["schedules"],[])
-        with sqlite3.connect(self.path) as c:
+        with fixture_connection(self.path) as c:
             self.assertEqual(c.execute("SELECT COUNT(*) FROM browser_qa_reports").fetchone()[0],0)
             self.assertEqual(c.execute("SELECT COUNT(*) FROM metrics").fetchone()[0],0)
 
     def test_campaign_capacity_rechecked_and_schema(self):
         self.assertTrue(self.preview(2)["eligible"])
         self.create(user=2,max_runs=1)
-        with sqlite3.connect(self.path) as c:
+        with fixture_connection(self.path) as c:
             sid=c.execute("SELECT id FROM browser_qa_schedules").fetchone()[0]
             c.executemany("INSERT INTO browser_qa_sessions(account_id,viewport,started,state,schedule_id) VALUES(2,'desktop',?,'passed',?)",[(self.time.return_value-1000-i*300,sid) for i in range(23)])
         self.assertEqual(self.preview(2)["maximum_now"],1)
@@ -137,7 +138,7 @@ class BrowserSchedulerTests(unittest.TestCase):
         self.assertFalse(self.tick())
         self.assertEqual(self.run.call_count,3)
         self.assertEqual(len(self.call("browser_sessions",self.request,1)["sessions"]),3)
-        with sqlite3.connect(self.path) as c:
+        with fixture_connection(self.path) as c:
             self.assertEqual(c.execute("SELECT COUNT(*) FROM metrics").fetchone()[0],0)
 
     def test_stop_expiry_disabled_account_and_recovery(self):
@@ -150,7 +151,7 @@ class BrowserSchedulerTests(unittest.TestCase):
         self.assertEqual(self.status()["schedules"][0]["state"],"expired")
         job=self.create(max_runs=1)
         # Simulate a process crash after the durable reservation.
-        with sqlite3.connect(self.path) as c:
+        with fixture_connection(self.path) as c:
             c.execute("INSERT INTO browser_qa_sessions(account_id,viewport,started,state,schedule_id) VALUES(1,'mobile',?,'running',?)",(self.time.return_value,job["id"]))
         self.assertFalse(self.tick())
         self.advance(300)
@@ -158,7 +159,7 @@ class BrowserSchedulerTests(unittest.TestCase):
         row=self.status()["schedules"][0]
         self.assertEqual((row["state"],row["failed"]),("completed",1))
         self.create(user=2)
-        with sqlite3.connect(self.path) as c:c.execute("UPDATE accounts SET disabled=1 WHERE id=2")
+        with fixture_connection(self.path) as c:c.execute("UPDATE accounts SET disabled=1 WHERE id=2")
         self.assertFalse(self.tick())
         self.assertEqual(self.status(2)["schedules"][0]["state"],"stopped")
         self.run.assert_not_called()
@@ -171,7 +172,7 @@ class BrowserSchedulerTests(unittest.TestCase):
         self.assertTrue(self.tick())
         job=self.status()["schedules"][0]["id"]
         self.advance(300)
-        with sqlite3.connect(self.path) as c:
+        with fixture_connection(self.path) as c:
             # Historical terminal schedules count toward the service cap too.
             previous=c.execute("INSERT INTO browser_qa_schedules(account_id,viewport,interval_minutes,max_runs,created,expires,next_run,state) VALUES(2,'desktop',5,12,?,?,?,'completed')",(self.time.return_value-8000,self.time.return_value,self.time.return_value)).lastrowid
             c.executemany("INSERT INTO browser_qa_sessions(account_id,viewport,started,state,schedule_id) VALUES(2,'desktop',?,'passed',?)",[(self.time.return_value-1000-i*300,previous) for i in range(23)])
@@ -207,7 +208,7 @@ class BrowserSchedulerTests(unittest.TestCase):
             await self.app.state.browser_qa_startup()
             try:
                 for _ in range(200):
-                    with sqlite3.connect(self.path) as c:
+                    with fixture_connection(self.path) as c:
                         if c.execute("SELECT state FROM browser_qa_schedules").fetchone()[0]=="completed":
                             break
                     await asyncio.sleep(0.01)
@@ -249,3 +250,4 @@ class BrowserSchedulerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

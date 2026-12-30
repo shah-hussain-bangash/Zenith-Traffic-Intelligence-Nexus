@@ -1,5 +1,6 @@
 import json
 import sqlite3
+from fixture_db import fixture_connection
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -44,7 +45,7 @@ class GrowthIntelligenceTests(unittest.IsolatedAsyncioTestCase):
         ref="sc-domain:"+host;stamp=end+"T12:00:00Z"
         totals={"clicks":clicks,"impressions":1000,"position":10}
         report={"property":ref,"start":start,"end":end,"totals":totals,"queries":rows,"pages":[]}
-        with sqlite3.connect(self.path) as c:
+        with fixture_connection(self.path) as c:
             c.execute("INSERT INTO portfolio_search_reports VALUES(?,?,?,?,?,?)",(sid,start,end,ref,json.dumps(totals),stamp))
             self.assertTrue(capture_detail(c,sid,"https://"+host,ref,start,end,report,stamp))
             self.assertEqual(capture_totals(c,sid,"Search Console","https://"+host,ref,start,end,report,stamp,stamp),"added")
@@ -84,12 +85,12 @@ class GrowthIntelligenceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(s["current"]["values"]["clicks"],0)
         self.assertIsNone(s["click_change"])
         self.assertEqual(s["priority"],"evidence")
-        with sqlite3.connect(self.path) as c:
+        with fixture_connection(self.path) as c:
             c.execute("UPDATE portfolio_search_reports SET created='changed' WHERE site_id=?",(self.sid,))
         s=(await self.report(self.sid)).json()["site"]
         self.assertEqual(s["evidence_score"],25)
         self.assertIsNone(s["detail_retrieved"]["current"])
-        with sqlite3.connect(self.path) as c:
+        with fixture_connection(self.path) as c:
             c.execute("UPDATE site_profiles SET search_property='sc-domain:wrong.org' WHERE site_id=?",(self.sid,))
         s=(await self.report(self.sid)).json()["site"]
         self.assertEqual(s["evidence_score"],0)
@@ -98,7 +99,7 @@ class GrowthIntelligenceTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_opportunity_and_portfolio_capacity(self):
         self.save(self.end,80,[{"label":"review","clicks":1,"impressions":100,"position":8}])
-        with sqlite3.connect(self.path) as c:
+        with fixture_connection(self.path) as c:
             uid=c.execute("SELECT account_id FROM sites WHERE id=?",(self.sid,)).fetchone()[0]
             c.executemany("INSERT INTO sites(account_id,name,url,demo,created) VALUES(?,?,?,0,'now')",
                 [(uid,f"Site {i}",f"https://site{i}.example.org") for i in range(319)])
@@ -112,7 +113,7 @@ class GrowthIntelligenceTests(unittest.IsolatedAsyncioTestCase):
     async def test_traffic_review_uses_exact_archived_periods(self):
         self.save(self.end,0,[])
         self.save(self.end-timedelta(days=7),3,[])
-        with sqlite3.connect(self.path) as c:
+        with fixture_connection(self.path) as c:
             for end, sessions in ((self.end,900),(self.end-timedelta(days=7),100)):
                 start=str(end-timedelta(days=6));end=str(end);stamp=end+"T12:00:00Z"
                 report={"property_id":"123456","hostname":"example.org","start":start,"end":end,
@@ -125,7 +126,7 @@ class GrowthIntelligenceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(review["flags"],["session_spike","search_clicks_not_increasing","zero_search_clicks"])
         self.assertTrue(review["complete"])
         self.assertEqual((await self.report(self.sid)).json()["site"]["traffic_review"],review)
-        with sqlite3.connect(self.path) as c:
+        with fixture_connection(self.path) as c:
             c.execute("UPDATE site_profiles SET ga4_property='654321' WHERE site_id=?",(self.sid,))
         review=(await self.report(self.sid)).json()["site"]["traffic_review"]
         self.assertEqual(review["state"],"missing_evidence")
@@ -142,7 +143,7 @@ class GrowthIntelligenceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([r["priority"] for r in report["items"]],["high","medium"])
         self.assertIsNone(report["items"][1]["click_change"])
         self.assertEqual((await self.report(self.other_id)).status_code,404)
-        with sqlite3.connect(self.path) as c:
+        with fixture_connection(self.path) as c:
             c.execute("UPDATE portfolio_search_reports SET created='changed' WHERE site_id=?",(self.sid,))
         report=(await self.report(self.sid)).json()["site"]["seo_recommendations"]
         self.assertEqual(report["state"],"missing_evidence")
@@ -171,3 +172,4 @@ class GrowthIntelligenceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.client.get("/static/growth-intelligence.js")).status_code,200)
         for date in ("9999-12-31","2001-01-01"):
             self.assertEqual((await self.client.get("/api/growth-intelligence",params={"end":date})).status_code,422)
+

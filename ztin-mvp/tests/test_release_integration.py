@@ -1,6 +1,7 @@
 """Integrated release acceptance using isolated SQLite and archived fixtures only."""
 import json
 import sqlite3
+from fixture_db import fixture_connection
 import tempfile
 import unittest
 from collections import defaultdict
@@ -44,7 +45,7 @@ class IntegratedRelease(unittest.IsolatedAsyncioTestCase):
         search={"property":ref,"start":start,"end":end,"totals":totals,
                 "queries":[{"label":"fixture query","clicks":clicks,"impressions":100,"position":10}],"pages":[]}
         ga={"property_id":"123456","hostname":"example.org","start":start,"end":end,"totals":{"sessions":sessions}}
-        with sqlite3.connect(self.path) as c:
+        with fixture_connection(self.path) as c:
             c.execute("INSERT INTO portfolio_search_reports VALUES(?,?,?,?,?,?)",(self.sid,start,end,ref,json.dumps(totals),stamp))
             self.assertTrue(capture_detail(c,self.sid,"https://example.org",ref,start,end,search,stamp))
             self.assertEqual(capture(c,self.sid,"Search Console","https://example.org",ref,start,end,search,stamp,stamp),"added")
@@ -80,7 +81,7 @@ class IntegratedRelease(unittest.IsolatedAsyncioTestCase):
         before=(await self.client.get(path)).json()["payload"]
         self.assertEqual(before["sites"][0]["search"]["current"]["values"]["clicks"],0)
         restored=self.root/"restored.sqlite3"
-        with sqlite3.connect(self.path) as src,sqlite3.connect(restored) as dst:
+        with fixture_connection(self.path) as src,fixture_connection(restored) as dst:
             src.backup(dst)
             self.assertEqual(dst.execute("PRAGMA integrity_check").fetchone()[0],"ok")
             self.assertEqual(dst.execute("PRAGMA foreign_key_check").fetchall(),[])

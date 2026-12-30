@@ -1,6 +1,7 @@
 import json
 import os
 import sqlite3
+from fixture_db import fixture_connection
 import tempfile
 import time
 import unittest
@@ -39,10 +40,10 @@ class WarehouseTests(unittest.TestCase):
     def ga(self,sid,host,ref,start,end,totals,created="2026-12-28T10:00:00+00:00",limited=False,comparison=None):
         payload={"property_id":ref,"hostname":host,"start":str(start),"end":str(end),"totals":totals,"totals_limited":limited}
         if comparison:payload["comparison"]=comparison
-        with sqlite3.connect(self.path) as c:c.execute("INSERT OR REPLACE INTO advanced_ga4_reports(site_id,start,end,payload,created) VALUES(?,?,?,?,?)",(sid,str(start),str(end),json.dumps(payload),created))
+        with fixture_connection(self.path) as c:c.execute("INSERT OR REPLACE INTO advanced_ga4_reports(site_id,start,end,payload,created) VALUES(?,?,?,?,?)",(sid,str(start),str(end),json.dumps(payload),created))
 
     def search(self,start,end,totals,ref="sc-domain:one.example.org"):
-        with sqlite3.connect(self.path) as c:c.execute("INSERT OR REPLACE INTO portfolio_search_reports(site_id,start,end,property,totals,created) VALUES(?,?,?,?,?,?)",(self.a,str(start),str(end),ref,json.dumps(totals),"2026-12-28T10:00:00+00:00"))
+        with fixture_connection(self.path) as c:c.execute("INSERT OR REPLACE INTO portfolio_search_reports(site_id,start,end,property,totals,created) VALUES(?,?,?,?,?,?)",(self.a,str(start),str(end),ref,json.dumps(totals),"2026-12-28T10:00:00+00:00"))
 
     def backfill(self,**kw):
         return self.c.post("/api/warehouse/backfill",json={"start":str(self.start-timedelta(days=3)),"end":str(self.end),"confirm":True,**kw})
@@ -123,3 +124,4 @@ class WarehouseTests(unittest.TestCase):
         v=self.row(self.overview("Search Console","clicks"),self.a)["current"]
         self.assertEqual(v["state"],"missing");self.assertIsNone(v["value"])
         self.assertEqual(v["covered_days"],2)
+

@@ -1,6 +1,7 @@
 import json
 import os
 import sqlite3
+from fixture_db import fixture_connection
 import tempfile
 import time
 import unittest
@@ -87,7 +88,7 @@ class WebsiteMonitorTests(unittest.TestCase):
 
     def test_allowlist_revocation_and_interrupted_budget(self):
         r=self.create([self.one,self.two],attempts=1);a,b=r.json()["job_ids"]
-        with sqlite3.connect(self.path) as c:
+        with fixture_connection(self.path) as c:
             c.execute("INSERT INTO website_monitor_checks(job_id,host,started,result) VALUES(?,?,?,'running')",
                 (a,"one.example.org",self.clock.return_value-monitor.LEASE))
         with patch.dict(os.environ,{"ZTIN_QA_ALLOWED_HOSTS":"one.example.org"}):
@@ -119,7 +120,7 @@ class WebsiteMonitorTests(unittest.TestCase):
 
     def test_daily_budget_and_local_routes(self):
         r=self.create([self.one,self.two]);a,b=r.json()["job_ids"]
-        with sqlite3.connect(self.path) as c:
+        with fixture_connection(self.path) as c:
             c.executemany("INSERT INTO website_monitor_checks(job_id,host,started,finished,result) VALUES(?,?,?,?,'ok')",
                 [(a,"one.example.org",self.clock.return_value-3600,self.clock.return_value-3599)]*monitor.DAILY_LIMIT)
         self.assertFalse(self.tick());self.mock.assert_not_called()
@@ -170,3 +171,4 @@ class NetworkTests(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
+

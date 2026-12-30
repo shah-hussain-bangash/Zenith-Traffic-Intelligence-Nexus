@@ -1,5 +1,6 @@
 import tempfile
 import sqlite3
+from fixture_db import fixture_connection
 from datetime import datetime, timedelta, timezone
 from ztin.warehouse import capture
 import unittest
@@ -67,7 +68,7 @@ class OrganicPilotTest(unittest.IsolatedAsyncioTestCase):
         end=str(today-timedelta(days=3));start=str(today-timedelta(days=9))
         stamp=end+"T12:00:00Z"
         report={"property":"sc-domain:"+host,"start":start,"end":end,"totals":{"clicks":0,"impressions":100}}
-        with sqlite3.connect(Path(self.tmp.name)/"test.db") as c:
+        with fixture_connection(Path(self.tmp.name)/"test.db") as c:
             self.assertEqual(capture(c,self.site,"Search Console","https://"+host,"sc-domain:"+host,
                                      start,end,report,stamp,stamp),"added")
         payload={"site_id":self.site,"name":"Content plan","channel":"content","objective":"Review page content",
@@ -100,3 +101,4 @@ class OrganicPilotTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(redirect.headers["location"], "/login?next=organic-pilots")
         demo = (await self.client.post("/api/demo", json={})).json()["id"]
         self.assertEqual((await self.client.post("/api/organic-pilots", json={"site_id": demo, "name": "Demo", "authorized": True})).status_code, 409)
+

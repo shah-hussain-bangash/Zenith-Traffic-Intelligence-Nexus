@@ -1,6 +1,7 @@
 import json
 import os
 import sqlite3
+from fixture_db import fixture_connection
 import tempfile
 import time
 import unittest
@@ -132,6 +133,58 @@ class PortfolioSyncTests(unittest.TestCase):
         self.assertNotIn("fixture-token",json.dumps(self.status()))
         self.assertIn("attachment",self.client.get("/api/portfolio-sync/export").headers["Content-Disposition"])
 
+    def test_verification_exact_archive_and_diagnostics(self):
+        def row(provider="GA4"):
+            return next(x["verification"] for x in self.status()["items"]
+                        if x["id"]==self.a and x["provider"]==provider)
+        self.assertEqual(row()["state"],"missing_source")
+        self.assertEqual(self.plan([self.a]).status_code,201)
+        self.assertEqual(self.plan([self.a],provider="Search Console").status_code,201)
+        self.assertTrue(self.tick());self.advance(60);self.assertTrue(self.tick())
+        result=row();self.assertEqual(result["state"],"matched")
+        self.assertEqual(result["attempt"]["result"],"saved")
+        self.assertEqual(result["metrics"],[{"name":"sessions","source":10.0,"archive":10.0}])
+        self.assertEqual(row("Search Console")["state"],"matched")
+        self.assertNotIn(self.a,[x["id"] for x in self.status(self.other)["items"]])
+        with fixture_connection(self.path) as c:
+            c.execute("UPDATE warehouse_reports SET retrieved='2001-01-01' WHERE site_id=? AND provider='GA4'",(self.a,))
+        self.assertEqual(row()["state"],"different_revision")
+        with fixture_connection(self.path) as c:
+            c.execute("UPDATE warehouse_reports SET totals=? WHERE site_id=? AND provider='GA4'",(json.dumps({"sessions":11}),self.a))
+        self.assertEqual(row()["state"],"mismatch")
+        with fixture_connection(self.path) as c:
+            c.execute("DELETE FROM warehouse_reports WHERE site_id=? AND provider='GA4'",(self.a,))
+        self.assertEqual(row()["state"],"missing_archive")
+        self.client.post(f"/api/portfolio/{self.a}/profile",json={"ga4_property":"777"})
+        self.assertEqual(row()["state"],"missing_source")
+        self.assertIsNone(row()["attempt"])
+        self.assertEqual(self.ga.call_count,1)
+        self.assertEqual(self.gsc.call_count,1)
+
+    def test_verification_limited_and_invalid_evidence(self):
+        self.assertEqual(self.plan([self.a]).status_code,201)
+        def limited(*args):
+            return {**self.ga_report(*args),"totals_limited":True}
+        self.ga.side_effect=limited
+        self.assertTrue(self.tick())
+        def row():
+            return next(x["verification"] for x in self.status()["items"]
+                        if x["id"]==self.a and x["provider"]=="GA4")
+        self.assertEqual(row()["state"],"matched_limited")
+        with fixture_connection(self.path) as c:
+            c.execute("UPDATE warehouse_reports SET totals=? WHERE site_id=?",('{"sessions":true}',self.a))
+        self.assertEqual(row()["state"],"invalid_evidence")
+
+    def test_verification_access_denied_not_zero(self):
+        self.assertEqual(self.plan([self.a]).status_code,201)
+        self.ga.side_effect=HTTPException(403,"private detail")
+        self.assertTrue(self.tick())
+        a=next(x["verification"] for x in self.status()["items"] if x["id"]==self.a and x["provider"]=="GA4")
+        self.assertEqual(a["state"],"missing_source")
+        self.assertEqual(a["attempt"]["result"],"access_denied")
+        self.assertEqual(a["metrics"],[])
+        self.assertNotIn("private detail",json.dumps(a))
+
     def test_retry_frozen_period_quota_and_restart(self):
         self.assertEqual(self.plan([self.a,self.b]).status_code,201)
         self.ga.side_effect=HTTPException(429,"quota")
@@ -159,7 +212,7 @@ class PortfolioSyncTests(unittest.TestCase):
         self.ga.side_effect=stop
         self.assertTrue(self.tick())
         self.assertEqual(self.status()["history"][0]["result"],"cancelled")
-        with sqlite3.connect(self.path) as c:self.assertEqual(c.execute("SELECT COUNT(*) FROM advanced_ga4_reports").fetchone()[0],0)
+        with fixture_connection(self.path) as c:self.assertEqual(c.execute("SELECT COUNT(*) FROM advanced_ga4_reports").fetchone()[0],0)
 
     def test_legacy_conflict_and_no_data(self):
         self.assertEqual(self.client.post("/api/sync",json={"site_id":self.a,"provider":"GA4","interval_hours":24,"authorized":True}).status_code,200)
@@ -186,7 +239,7 @@ class PortfolioSyncTests(unittest.TestCase):
     def test_interruption_and_daily_cap(self):
         a=self.plan([self.a]).json()["job_ids"][0]
         stamp=self.clock.return_value
-        with sqlite3.connect(self.path) as c:
+        with fixture_connection(self.path) as c:
             c.execute("UPDATE portfolio_sync_jobs SET tries=1,period_start='2026-01-01',period_end='2026-01-07' WHERE id=?",(a,))
             c.execute("INSERT INTO portfolio_sync_attempts(job_id,provider,started,period_start,period_end,result) VALUES(?, 'GA4', ?, '2026-01-01','2026-01-07','running')",(a,stamp-ps.LEASE))
         self.assertFalse(self.tick());self.assertEqual(self.status()["history"][0]["result"],"interrupted")
@@ -196,3 +249,4 @@ class PortfolioSyncTests(unittest.TestCase):
         self.ga.assert_not_called()
 
 if __name__=="__main__":unittest.main()
+

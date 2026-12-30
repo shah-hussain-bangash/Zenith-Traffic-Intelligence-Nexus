@@ -1,6 +1,7 @@
 import json
 import os
 import sqlite3
+from fixture_db import fixture_connection
 import tempfile
 import time
 import unittest
@@ -58,7 +59,7 @@ class WebsitePortfolioTests(unittest.TestCase):
         self.assertEqual(self.snapshot(self.other)["summary"]["total"],0)
         self.probe.assert_not_called()
         self.oauth.assert_not_called()
-        with sqlite3.connect(self.path) as c:
+        with fixture_connection(self.path) as c:
             self.assertEqual(c.execute("SELECT COUNT(*) FROM website_monitor_jobs").fetchone()[0],0)
             self.assertEqual(c.execute("SELECT COUNT(*) FROM sync_jobs").fetchone()[0],0)
 
@@ -104,7 +105,7 @@ class WebsitePortfolioTests(unittest.TestCase):
         sid = self.register("https://example.org")
         other = self.register("https://other.example.org")
         stamp = int(time.time())
-        with sqlite3.connect(self.path) as c:
+        with fixture_connection(self.path) as c:
             c.execute("INSERT INTO site_profiles(site_id,ga4_property,search_property) VALUES(?,?,?)",(sid,"123","sc-domain:example.org"))
             c.execute("INSERT INTO advanced_ga4_reports(site_id,start,end,payload,created) VALUES(?,?,?,?,?)",
                       (sid,"2026-12-01","2026-12-02",json.dumps({"property_id":"456","hostname":"example.org","totals":{"sessions":1}}),"2026-12-03"))
@@ -124,7 +125,7 @@ class WebsitePortfolioTests(unittest.TestCase):
             self.assertFalse(r["sites"][1]["allowed"])
             self.assertNotIn("fixture",json.dumps(r))
             self.assertIsNone(r["sites"][0]["providers"]["GA4"]["last_matching_report"])
-            with sqlite3.connect(self.path) as c:
+            with fixture_connection(self.path) as c:
                 c.execute("UPDATE advanced_ga4_reports SET payload=? WHERE site_id=?",
                           (json.dumps({"property_id":"123","hostname":"example.org","totals":{"sessions":4}}),sid))
             checked = self.snapshot()
@@ -136,3 +137,4 @@ class WebsitePortfolioTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

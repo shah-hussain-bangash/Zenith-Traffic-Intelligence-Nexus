@@ -1,5 +1,6 @@
 """Bounded opt-in scheduled Google report reads for registered production sites."""
 import json
+import math
 import os
 import time
 from datetime import date, datetime, timezone, timedelta
@@ -13,7 +14,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 from . import browser_sessions, website_monitor
-from .warehouse import capture_snapshot
+from .warehouse import capture_snapshot, METRICS
 from . import seo_intelligence
 from .advanced import ga4_snapshot, seo_snapshot
 
@@ -58,6 +59,77 @@ def valid_reference(url, provider, ref):
         return ref.isascii() and ref.isdigit() and ref != os.getenv("ZTIN_QA_GA4_PROPERTY_ID", "")
     return (ref.startswith("sc-domain:") and ref[10:].lower() == host.lower()) or ref.rstrip("/") == url.rstrip("/")
 
+
+
+def verification(c, t, provider, st, en):
+    """Reconcile local current-scope source totals with the newest exact archive.
+    This does not contact Google or establish that credentials still work.
+    """
+    scoped = (t["id"], provider, t["reference"], t["url"])
+    attempt = c.execute("""SELECT a.result,a.started,a.finished,a.period_start,a.period_end
+        FROM portfolio_sync_attempts a JOIN portfolio_sync_jobs j ON j.id=a.job_id
+        WHERE j.site_id=? AND j.provider=? AND j.reference=? AND j.url=? AND j.source_site=?
+        ORDER BY a.id DESC LIMIT 1""", (*scoped, t["source"])).fetchone()
+    result = {"state":"missing_source", "attempt":dict(attempt) if attempt else None,
+              "archive_id":None, "source_retrieved":None, "metrics":[], "limited":False}
+    if not t["valid"]:
+        result["state"]="invalid_reference"
+        return result
+    if provider == "GA4":
+        source=c.execute("SELECT payload,created FROM advanced_ga4_reports WHERE site_id=? AND start=? AND end=?",
+                         (t["id"],st,en)).fetchone()
+    else:
+        source=c.execute("SELECT totals,created FROM portfolio_search_reports WHERE site_id=? AND property=? AND start=? AND end=?",
+                         (t["id"],t["reference"],st,en)).fetchone()
+    if not source:
+        return result
+    try:
+        if provider=="GA4":
+            report=json.loads(source["payload"])
+            if (report.get("property_id"),report.get("hostname"),report.get("start"),report.get("end")) != (
+                t["reference"],urlsplit(t["url"]).hostname,st,en):
+                return result
+            raw=report["totals"]
+            result["limited"]=bool(report.get("totals_limited"))
+        else:
+            raw=json.loads(source["totals"])
+        def normalize(values):
+            if not isinstance(values,dict):
+                raise ValueError()
+            out={}
+            for key in METRICS[provider]:
+                if key not in values:continue
+                v=values[key]
+                if isinstance(v,bool) or not isinstance(v,(int,float)) or not math.isfinite(v) or not 0<=v<=1e12:
+                    raise ValueError()
+                if key in ("engagementRate","bounceRate","ctr") and v>1:raise ValueError()
+                out[key]=float(v)
+            if not out or ("clicks" in out and "impressions" in out and out["clicks"]>out["impressions"]):
+                raise ValueError()
+            return out
+        observed=normalize(raw)
+        result["source_retrieved"]=source["created"]
+        archived=c.execute("""SELECT id,totals,limited,retrieved FROM warehouse_reports
+            WHERE site_id=? AND provider=? AND reference=? AND site_url=? AND start=? AND end=?
+            ORDER BY retrieved DESC,id DESC LIMIT 1""",(*scoped,st,en)).fetchone()
+        result["state"]="missing_archive"
+        if not archived:
+            result["metrics"]=[{"name":k,"source":v,"archive":None} for k,v in observed.items()]
+            return result
+        stored=normalize(json.loads(archived["totals"]))
+        result["archive_id"]=archived["id"]
+        result["metrics"]=[{"name":k,"source":observed.get(k),"archive":stored.get(k)}
+                           for k in METRICS[provider] if k in observed or k in stored]
+        if observed!=stored or result["limited"]!=bool(archived["limited"]):
+            result["state"]="mismatch"
+        elif source["created"]!=archived["retrieved"]:
+            result["state"]="different_revision"
+        else:
+            result["state"]="matched_limited" if result["limited"] else "matched"
+        return result
+    except (ValueError,TypeError,KeyError,AttributeError,OverflowError):
+        result["state"]="invalid_evidence"
+        return result
 
 def install(app, db, log, require_user, now, configured, credential_source, credential, acquire, release):
     with db() as c:
@@ -248,7 +320,8 @@ def install(app, db, log, require_user, now, configured, credential_source, cred
                     for k in ("source_site","url","reference"):
                         j.pop(k,None)
                 items.append({**dict(s),"provider":provider,"reference":t["reference"],"configured":t["configured"],
-                              "eligible":eligible(t),"legacy":t["legacy"],"job":j,"latest":latest,"freshness":freshness,"target_start":desired_start,"target_end":desired_end})
+                              "eligible":eligible(t),"legacy":t["legacy"],"job":j,"latest":latest,"freshness":freshness,"target_start":desired_start,"target_end":desired_end,
+                              "verification":verification(c,t,provider,desired_start,desired_end)})
         history=[dict(r) for r in c.execute("""SELECT a.id,a.job_id,a.provider,a.started,a.finished,a.period_start,a.period_end,a.result,s.name site_name,s.id site_id
                     FROM portfolio_sync_attempts a JOIN portfolio_sync_jobs j ON j.id=a.job_id JOIN sites s ON s.id=j.site_id
                     WHERE s.account_id=? ORDER BY a.id DESC LIMIT 100""",(user_id,))]
@@ -316,3 +389,4 @@ def install(app, db, log, require_user, now, configured, credential_source, cred
 
     app.state.portfolio_sync_tick=tick
     return tick
+

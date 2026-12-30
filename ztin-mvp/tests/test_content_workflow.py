@@ -1,5 +1,6 @@
 import json
 import sqlite3
+from fixture_db import fixture_connection
 import tempfile
 import unittest
 from pathlib import Path
@@ -39,7 +40,7 @@ class ContentWorkflowTests(unittest.IsolatedAsyncioTestCase):
               "queries":[{"label":"helpful query","clicks":1,"impressions":60}],
               "pages":[{"label":"https://example.org/guide","clicks":2,"impressions":80}]}
         created=end+"T12:00:00"
-        with sqlite3.connect(self.path) as c:
+        with fixture_connection(self.path) as c:
             c.execute("INSERT INTO portfolio_search_reports(site_id,start,end,property,totals,created) VALUES(?,?,?,?,?,?)",
                       (self.sid,start,end,ref,json.dumps(data["totals"]),created))
             self.assertTrue(capture(c,self.sid,"https://example.org",ref,start,end,data,created))
@@ -105,3 +106,4 @@ class ContentWorkflowTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(same_origin("https://example.org","https://example.org:443/path"))
         self.assertFalse(same_origin("https://example.org","https://example.org:0/path"))
         self.assertFalse(same_origin("https://example.org","https://@example.org/path"))
+

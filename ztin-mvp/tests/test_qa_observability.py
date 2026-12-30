@@ -1,6 +1,7 @@
 import json
 import os
 import sqlite3
+from fixture_db import fixture_connection
 import tempfile
 import time
 import unittest
@@ -35,7 +36,7 @@ class ObservabilityTests(unittest.TestCase):
             "ZTIN_QA_GA4_READ_CLIENT_ID":"test-client","ZTIN_QA_GA4_READ_CLIENT_SECRET":"private-test-secret",
             "ZTIN_QA_GA4_READ_REFRESH_TOKEN":"private-refresh","ZTIN_QA_GA4_AUTO_RECONCILE":"1"})
         env.start();self.addCleanup(env.stop)
-        with sqlite3.connect(self.path) as c:
+        with fixture_connection(self.path) as c:
             for job,account in ((1,1),(2,1),(3,2)):
                 c.execute("""INSERT INTO browser_qa_schedules(id,account_id,viewport,interval_minutes,max_runs,
                     created,expires,next_run,state) VALUES(?,?,'desktop',5,1,?,?,?,'completed')""",
@@ -101,7 +102,7 @@ class ObservabilityTests(unittest.TestCase):
         self.assertEqual(self.client.get("/api/browser-qa/observability?days=365").status_code,422)
 
     def test_details_bounded_but_aggregates_complete(self):
-        with sqlite3.connect(self.path) as c:
+        with fixture_connection(self.path) as c:
             c.executemany("""INSERT INTO browser_qa_sessions(account_id,viewport,started,state,elapsed_ms)
                 VALUES(1,'mobile',?,'passed',500)""",[(self.now,)]*105)
         d=self.get()
@@ -111,7 +112,7 @@ class ObservabilityTests(unittest.TestCase):
         self.assertEqual(d["detail_limit"],100)
 
     def test_auto_lookup_audit_and_no_resend(self):
-        with sqlite3.connect(self.path) as c:
+        with fixture_connection(self.path) as c:
             c.execute("UPDATE browser_qa_reports SET verified_at=NULL")
             c.execute("UPDATE browser_qa_reports SET verification_state=NULL,auto_state=NULL,auto_attempts=0,attempted=? WHERE schedule_id=1",(self.now-901,))
         with patch("ztin.qa_reconciliation.read_report",return_value=("not_observed",0)) as read, patch("ztin.qa_telemetry.transmit") as send:
@@ -125,7 +126,7 @@ class ObservabilityTests(unittest.TestCase):
         self.assertEqual(d["connection"]["health"],"read_succeeded")
 
     def test_completed_lookup_recorded_not_cached_lookup(self):
-        with sqlite3.connect(self.path) as c:
+        with fixture_connection(self.path) as c:
             c.execute("UPDATE browser_qa_reports SET verification_state=NULL,verified_at=NULL,auto_state=NULL WHERE schedule_id=1")
             c.execute("UPDATE browser_qa_reports SET verified_at=NULL WHERE schedule_id IN (2,3)")
         with patch("ztin.qa_reconciliation.read_report",return_value=("observed",1)) as read:
@@ -142,3 +143,4 @@ class ObservabilityTests(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
+

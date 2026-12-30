@@ -2,6 +2,7 @@ import asyncio
 import json
 import os
 import sqlite3
+from fixture_db import fixture_connection
 import tempfile
 import unittest
 from pathlib import Path
@@ -74,7 +75,7 @@ class ReconciliationTests(unittest.TestCase):
 
     def test_legacy_reconciliation_is_aggregate_and_scoped(self):
         job=self.create_report()
-        with sqlite3.connect(self.path) as db:
+        with fixture_connection(self.path) as db:
             db.execute("UPDATE browser_qa_reports SET report_ref=NULL WHERE schedule_id=?",(job,))
         with patch("ztin.qa_reconciliation.read_report",return_value=("aggregate_observed",2)) as read:
             with self.assertRaises(HTTPException):self.verify(job,2)
@@ -88,7 +89,7 @@ class ReconciliationTests(unittest.TestCase):
         with self.assertRaises(HTTPException):self.verify(job)
 
     def report(self,job):
-        with sqlite3.connect(self.path) as db:
+        with fixture_connection(self.path) as db:
             db.row_factory=sqlite3.Row
             return dict(db.execute("SELECT * FROM browser_qa_reports WHERE schedule_id=?",(job,)).fetchone())
 
@@ -156,21 +157,21 @@ class ReconciliationTests(unittest.TestCase):
             "ztin.qa_reconciliation.read_report",return_value=("report_access_denied",None)) as read:
             with patch.dict(os.environ,{"ZTIN_QA_GA4_READ_ENABLED":"0"}):
                 self.assertFalse(tick())
-            with sqlite3.connect(self.path) as db:
+            with fixture_connection(self.path) as db:
                 db.execute("UPDATE browser_qa_reports SET report_ref=NULL")
             self.assertFalse(tick())
-            with sqlite3.connect(self.path) as db:
+            with fixture_connection(self.path) as db:
                 db.execute("UPDATE browser_qa_reports SET report_ref=?",(ref,))
                 db.execute("UPDATE accounts SET disabled=1 WHERE id=1")
             self.assertFalse(tick())
-            with sqlite3.connect(self.path) as db:
+            with fixture_connection(self.path) as db:
                 db.execute("UPDATE accounts SET disabled=0 WHERE id=1")
             self.assertTrue(tick())
             self.assertEqual(self.report(job)["auto_state"],"blocked")
             self.clock.return_value+=86400
             self.assertFalse(tick())
             self.assertEqual(read.call_count,1)
-            with sqlite3.connect(self.path) as db:
+            with fixture_connection(self.path) as db:
                 db.execute("UPDATE browser_qa_reports SET auto_state=NULL")
             with patch.dict(os.environ,{"ZTIN_QA_GA4_PROPERTY_ID":"654321"}):
                 self.assertFalse(tick())
@@ -183,7 +184,7 @@ class ReconciliationTests(unittest.TestCase):
         tick=self.app.state.browser_qa_reconciliation_tick
         self.clock.return_value+=recon.INITIAL_DELAY
         stamp=self.clock.return_value
-        with sqlite3.connect(self.path) as db:
+        with fixture_connection(self.path) as db:
             db.execute("""UPDATE browser_qa_reports SET auto_state='checking',auto_attempts=1,
                 auto_next_at=?,verification_state='checking',verified_at=?""",(stamp+3600,stamp))
         with patch.dict(os.environ,{"ZTIN_QA_GA4_AUTO_RECONCILE":"1"}), patch(
@@ -230,3 +231,4 @@ class ReconciliationTests(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
+

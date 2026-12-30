@@ -23,13 +23,20 @@ function directory(){
  const rows=data.items.filter(x=>(!provider||x.provider===provider)&&(!fresh||x.freshness===fresh)&&(x.name+" "+x.url).toLowerCase().includes(q));
  const pages=Math.max(1,Math.ceil(rows.length/25));page=Math.min(page,pages-1);$("pageInfo").textContent="Page "+(page+1)+" of "+pages;
  $("directoryNote").textContent=rows.length+" of "+data.items.length+" website/provider records";$("prev").disabled=page===0;$("next").disabled=page>=pages-1;
- const body=$("directory");body.replaceChildren();if(!rows.length)empty(body,8,"No matching website/provider records.");
+ const body=$("directory");body.replaceChildren();if(!rows.length)empty(body,9,"No matching website/provider records.");
  for(const x of rows.slice(page*25,(page+1)*25)){const r=document.createElement("tr"),n=document.createElement("div"),j=x.job;
  n.append(text("strong",x.name,"site-name"),text("small",x.provider+" · "+x.url,"site-url"));cell(r,n);
  cell(r,(x.reference||"No reference")+" · "+(x.legacy?"Legacy enabled":x.eligible?"Eligible":x.configured?"Reference invalid":"Credentials missing"));
  cell(r,j?human(j.state)+" · "+j.cycles_done+"/"+j.max_cycles+" cycles":"None");cell(r,j?human(j.last_status)+" · "+j.tries+"/3 tries":"—");cell(r,j?.state==="scheduled"?time(j.next_run):"—");
  cell(r,x.latest?x.latest.start+" → "+x.latest.end+(x.latest.limited?" (limited)":""):"—");
  const f=document.createElement("div");f.append(tag(x.freshness,x.freshness==="current"?"good":"setup"),text("small","Target "+x.target_start+" → "+x.target_end,"site-url"));cell(r,f);
+ const v=x.verification, proof=document.createElement("div");
+ if(v){proof.append(tag(v.state,v.state==="matched"?"good":"setup"));
+ if(v.attempt)proof.append(text("small","Last scoped attempt: "+human(v.attempt.result)+" · "+time(v.attempt.finished||v.attempt.started),"site-url"));
+ if(v.source_retrieved)proof.append(text("small","Saved: "+v.source_retrieved,"site-url"));
+ if(v.archive_id)proof.append(text("small","Warehouse #"+v.archive_id,"site-url"));
+ for(const m of v.metrics)proof.append(text("small",m.name+": "+(m.source??"—")+" / "+(m.archive??"—"),"site-url"));
+ }else proof.append(text("small","Unavailable"));cell(r,proof);
  if(j?.state==="scheduled"){const b=text("button","Stop","secondary");b.addEventListener("click",async()=>{b.disabled=true;try{await req("/api/portfolio-sync/plans/"+j.id+"/stop",{});await refresh();$("action").textContent="Plan stopped.";}catch(e){$("action").textContent=e.message;b.disabled=false;}});cell(r,b);}else cell(r,"—");body.append(r);}
  const h=$("history");h.replaceChildren();if(!data.history.length)empty(h,5,"No recorded attempts.");for(const a of data.history){const r=document.createElement("tr");for(const v of [a.site_name,a.provider,time(a.started),a.period_start+" → "+a.period_end,human(a.result)])cell(r,v);h.append(r);}
 }
@@ -42,3 +49,4 @@ $("consent").addEventListener("change",selected);
 $("create").addEventListener("click",async()=>{if(busy||!$("consent").checked||!selection.size)return;busy=true;selected();try{const r=await req("/api/portfolio-sync/plans",{site_ids:[...selection],provider:$("provider").value,interval_hours:Number($("interval").value),days:Number($("days").value),cycles:Number($("cycles").value),authorized:true});selection.clear();$("consent").checked=false;$("action").textContent=r.job_ids.length+" plans scheduled; provider access is not yet verified.";await refresh();}catch(e){$("action").textContent=e.message;}finally{busy=false;selected();}});
 for(const id of ["search","filterProvider","freshness"])$(id).addEventListener(id==="search"?"input":"change",()=>{page=0;directory();});
 $("prev").addEventListener("click",()=>{page--;directory();});$("next").addEventListener("click",()=>{page++;directory();});$("refresh").addEventListener("click",refresh);refresh();
+

@@ -1,5 +1,6 @@
 import json
 import sqlite3
+from fixture_db import fixture_connection
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -45,7 +46,7 @@ class GrowthCommandTests(unittest.IsolatedAsyncioTestCase):
         payload = {"property":ref,"property_id":ref,"hostname":host,"start":str(start),"end":str(end),
                    "totals":counts,"totals_limited":limited}
         stamp = retrieved or str(end)+"T12:00:00Z"
-        with sqlite3.connect(self.path) as c:
+        with fixture_connection(self.path) as c:
             self.assertEqual(capture(c,sid,provider,"https://"+host,ref,str(start),str(end),payload,stamp,stamp),"added")
 
     async def get_report(self, days=7):
@@ -75,12 +76,12 @@ class GrowthCommandTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone((await self.get_report(1))["sites"][0]["weekly_review"])
         self.assertIsNone(item["ga4"]["current"]["values"])
         self.assertIsNone((await self.get_report(1))["sites"][0]["search"]["current"]["values"])
-        with sqlite3.connect(self.path) as c:
+        with fixture_connection(self.path) as c:
             c.execute("UPDATE site_profiles SET search_property='sc-domain:changed.org' WHERE site_id=?",(self.sid,))
         self.assertEqual((await self.get_report())["sites"][0]["search"]["current"]["state"],"setup_required")
 
     async def test_portfolio_320_and_workflow_counts(self):
-        with sqlite3.connect(self.path) as c:
+        with fixture_connection(self.path) as c:
             uid=c.execute("SELECT account_id FROM sites WHERE id=?",(self.sid,)).fetchone()[0]
             c.executemany("INSERT INTO sites(account_id,name,url,demo,created) VALUES(?,?,?,0,'now')",
                           [(uid,f"Site {i}",f"https://site{i}.example.org") for i in range(319)])
@@ -120,3 +121,4 @@ class GrowthCommandTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.client.get("/static/growth-command.css")).status_code,200)
         for p in ({"days":2},{"end":"9999-12-31"},{"end":"2001-01-01"}):
             self.assertEqual((await self.client.get("/api/growth-command",params=p)).status_code,422)
+
