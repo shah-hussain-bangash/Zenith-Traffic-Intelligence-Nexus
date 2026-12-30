@@ -9,6 +9,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from .growth_command import observation
 from .traffic_quality import review as traffic_review
 from .seo_intelligence import matching_property
+from .seo_recommendations import recommendations
 
 STATIC = Path(__file__).parent / "static"
 DAY = timedelta(days=1)
@@ -85,6 +86,8 @@ def evaluate(c, s, p, include_keywords=False):
     checks = dict(zip(CRITERIA,(current["state"]=="ready",previous["state"]=="ready",a is not None,b is not None)))
     score = 25*sum(checks.values())
     changes = keywords(a,b)
+    recommendations_report = recommendations(a,b)
+    recommendations_count = len(recommendations_report["items"])
     flagged = sum(r["recommendation"] is not None for r in changes)
     delta = current["values"]["clicks"]-previous["values"]["clicks"] if checks["current_totals"] and checks["previous_totals"] else None
     if not matching_property(s["url"],s["ref"]):
@@ -100,9 +103,12 @@ def evaluate(c, s, p, include_keywords=False):
     result = {"id":s["id"],"name":s["name"],"url":s["url"],"evidence_score":score,
               "coverage":checks,"priority":priority,"action":action,"current":current,
               "previous":previous,"ga4":ga,"traffic_review":review,"click_change":delta,"query_review_count":flagged,
+              "seo_recommendation_count":recommendations_count,
+              "seo_recommendation_state":recommendations_report["state"],
               "detail_retrieved":{"current":a["retrieved"] if a else None,"previous":b["retrieved"] if b else None}}
     if include_keywords:
         result["keywords"] = changes
+        result["seo_recommendations"] = recommendations_report
     return result
 
 
@@ -135,7 +141,8 @@ def install(app, db, require_user):
         counts = {key:sum(r["priority"]==key for r in rows) for key in order}
         return JSONResponse({"period":report_period(p),"summary":{"websites":len(rows),
             "complete_evidence":sum(r["evidence_score"]==100 for r in rows),"priorities":counts,
-            "traffic_review_count":sum(r["traffic_review"]["state"]=="review" for r in rows)},"sites":rows},
+            "traffic_review_count":sum(r["traffic_review"]["state"]=="review" for r in rows),
+            "seo_recommendation_count":sum(r["seo_recommendation_count"] for r in rows)},"sites":rows},
             headers={"Cache-Control":"no-store"})
 
     @app.get("/api/growth-intelligence/site/{site_id}")
