@@ -13,7 +13,7 @@ Date: 2026-12-30. Scope: local offline fixtures; no external website was scanned
 - Six targeted offline tests passed (2.314 seconds): authorization/disabled state, revocation, cancellation, robots policy, persisted fixture observations, account isolation, cooldown, path validation and permission recheck between requests.
 - Integrated navigation and unique route name test passed (0.419 seconds).
 - Python compilation and JavaScript syntax check passed.
-- Full regression run initiated; the release record above covers the completed targeted checks only.
+- Full regression suite: 196 tests passed in 102.296 seconds (exit code 0), including the six new crawler tests. External integration workers disabled; isolated database and fixture-based checks.
 
 ## Limitations
 Not a live crawl or browser execution proof. No production DNS/TLS or real domain tested; no capacity benchmark for 320 websites. No recurring schedule, issue classifier, AI repair, production write, independent ownership verification, Google Analytics events or ranking/traffic claims. Metadata observations are not definitive SEO diagnoses. Revocation cannot recall an already in-flight request. This is a conservative small-pilot evidence collector, not a full crawler.
