@@ -336,3 +336,7 @@ Use suggestion in draft fills the existing editable campaign form, resets consen
 ### V6.6 SEO learning and quality evaluation
 
 After rebuilding, sign in and open `http://127.0.0.1:8001/seo-learning`. Select a site or all current owned websites, review the page-scoped proposal counts, compare later recorded crawl observations to the source finding, and optionally record an immutable feedback rating on an exact owner-reviewed proposal. When no qualifying evidence is available the workspace reports awaiting follow-up or inconclusive. The recorded rehearsal state refers only to a synthetic local fixture; it does not establish a live repair. Existing crawler switches, budgets and authorization requirements are unchanged. No API key is needed for this dashboard; it does not train or invoke an AI model.
+
+### V6.7 agent orchestration
+
+Open `http://127.0.0.1:8001/seo-agents` after sign-in. Select up to 20 owned sites, preview the workflow, inspect the evidence and prerequisites, then explicitly confirm recording of the exact assessment. Refresh the preview when stale. The history lists recorded snapshots and the owner review candidates link conceptually to the existing diagnostics/remediation workflow; no approval is granted by recording. Existing policy/crawl capacity and protections are unchanged.
